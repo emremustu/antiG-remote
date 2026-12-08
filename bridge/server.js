@@ -20,7 +20,7 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.join(__dirname, '.env') });
 
-export function createBridgeServer(customConfig = {}) {
+export async function createBridgeServer(customConfig = {}) {
   const API_SECRET = customConfig.secret ?? process.env.AGENT_SECRET;
   const WORKSPACE_DIR = path.resolve(
     customConfig.workspaceDir ?? process.env.WORKSPACE_DIR ?? '/home/agentuser/workspace'
@@ -41,13 +41,13 @@ export function createBridgeServer(customConfig = {}) {
 
   const app = Fastify({ logger: customConfig.logger ?? true });
 
-  app.register(cors, {
+  await app.register(cors, {
     origin: ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS : true
   });
 
-  app.register(websocket);
+  await app.register(websocket);
 
-  app.register(multipart, {
+  await app.register(multipart, {
     limits: {
       fileSize: 50 * 1024 * 1024, // Maksimum 50 MB
       files: 5
@@ -56,7 +56,7 @@ export function createBridgeServer(customConfig = {}) {
 
   const pwaDir = path.resolve(__dirname, '../pwa');
   if (fs.existsSync(pwaDir)) {
-    app.register(fastifyStatic, {
+    await app.register(fastifyStatic, {
       root: pwaDir,
       prefix: '/'
     });
@@ -252,9 +252,11 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isMain) {
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 8080);
-  const app = createBridgeServer();
-  app.listen({ port, host }).catch((err) => {
-    app.log.error(err);
+  try {
+    const app = await createBridgeServer();
+    await app.listen({ port, host });
+  } catch (err) {
+    console.error(err);
     process.exit(1);
-  });
+  }
 }

@@ -61,7 +61,7 @@ test('safeExtractZip extracts valid archive and blocks Zip Slip', () => {
 
 test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => {
   const tmpWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-ws-test-'));
-  const app = createBridgeServer({
+  const app = await createBridgeServer({
     secret: TEST_SECRET,
     workspaceDir: tmpWorkspace,
     logger: false
@@ -119,6 +119,51 @@ test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => 
     assert.equal(body.files.length, 1);
     assert.equal(body.files[0].target, 'agent');
     assert.match(body.files[0].relativePath, /^\.agent-inbox\/\d+_notlar\.txt$/);
+  } finally {
+    await app.close();
+    fs.rmSync(tmpWorkspace, { recursive: true, force: true });
+  }
+});
+
+test('Bridge WebSocket /ws authenticates via first message', async () => {
+  const tmpWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-ws-live-'));
+  const app = await createBridgeServer({
+    secret: TEST_SECRET,
+    workspaceDir: tmpWorkspace,
+    logger: false
+  });
+
+  try {
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    const wsUrl = address.replace(/^http/, 'ws') + '/ws';
+
+    const result = await new Promise((resolve, reject) => {
+      const ws = new WebSocket(wsUrl);
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error('WebSocket auth timeout'));
+      }, 4000);
+
+      ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({ type: 'auth', token: TEST_SECRET }));
+      });
+
+      ws.addEventListener('message', (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'auth_ok') {
+          clearTimeout(timer);
+          ws.close();
+          resolve(msg);
+        }
+      });
+
+      ws.addEventListener('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+
+    assert.equal(result.type, 'auth_ok');
   } finally {
     await app.close();
     fs.rmSync(tmpWorkspace, { recursive: true, force: true });
