@@ -55,3 +55,4 @@ npm test
    ```
 4. `/etc/caddy/Caddyfile` dosyasını alan adınıza göre güncelleyip `sudo systemctl reload caddy` çalıştırın.
 5. `/home/agentuser/bridge/.env` içindeki `AGENT_SECRET` değerini telefonunuzdan açtığınız PWA'nın **Ayarlar** ekranına girin.
+   t
