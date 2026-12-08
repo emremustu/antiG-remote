@@ -44,4 +44,5 @@ jobs:
             cd /opt/antiG-remote
             git fetch origin main
             git reset --hard origin/main
+            chmod +x /opt/antiG-remote/deploy/setup-bridge.sh
             sudo /opt/antiG-remote/deploy/setup-bridge.sh
