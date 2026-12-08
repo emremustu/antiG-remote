@@ -13,10 +13,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 echo "[1/4] Bridge ve PWA dosyalari /home/agentuser altina kopyalaniyor..."
-mkdir -p /home/agentuser/bridge /home/agentuser/pwa
+mkdir -p /home/agentuser/bridge /home/agentuser/pwa /home/agentuser/.npm
 cp -r "$REPO_ROOT/bridge/"* /home/agentuser/bridge/
 cp -r "$REPO_ROOT/pwa/"* /home/agentuser/pwa/
-chown -R agentuser:agentuser /home/agentuser/bridge /home/agentuser/pwa
+chown agentuser:agentuser /home/agentuser
+chown -R agentuser:agentuser /home/agentuser/bridge /home/agentuser/pwa /home/agentuser/.npm
 
 echo "[2/4] Node.js bagimliliklari yukleniyor..."
 su - agentuser -c 'cd ~/bridge && npm install --omit=dev'
