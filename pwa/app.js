@@ -11,6 +11,7 @@ const els = {
   uploadStatus: document.getElementById('uploadStatus'),
   promptForm: document.getElementById('promptForm'),
   promptInput: document.getElementById('promptInput'),
+  micBtn: document.getElementById('micBtn'),
   sendBtn: document.getElementById('sendBtn'),
   clearBtn: document.getElementById('clearBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
@@ -267,6 +268,63 @@ els.saveSettingsBtn.addEventListener('click', () => {
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+// Sesli Komut (Web Speech API)
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let isListening = false;
+let basePromptBeforeSpeech = '';
+
+if (els.micBtn) {
+  els.micBtn.addEventListener('click', () => {
+    if (!SpeechRecognition) {
+      appendLog('Bu tarayici sesli komutu (Web Speech API) desteklemiyor.', 'err');
+      return;
+    }
+
+    if (isListening && recognition) {
+      recognition.stop();
+      return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = 'tr-TR';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    basePromptBeforeSpeech = els.promptInput.value.trim();
+
+    recognition.onstart = () => {
+      isListening = true;
+      els.micBtn.classList.add('listening');
+      els.micBtn.title = 'Dinleniyor... Durdurmak icin dokunun';
+    };
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      const prefix = basePromptBeforeSpeech ? `${basePromptBeforeSpeech} ` : '';
+      els.promptInput.value = `${prefix}${transcript.trim()}`;
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error !== 'aborted') {
+        appendLog(`Mikrofon hatasi: ${event.error}`, 'err');
+      }
+    };
+
+    recognition.onend = () => {
+      isListening = false;
+      els.micBtn.classList.remove('listening');
+      els.micBtn.title = 'Sesli Komut';
+      els.promptInput.focus();
+    };
+
+    recognition.start();
+  });
 }
 
 if (getSecret()) {
