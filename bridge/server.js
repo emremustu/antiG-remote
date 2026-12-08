@@ -3,7 +3,8 @@ import websocket from '@fastify/websocket';
 import multipart from '@fastify/multipart';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
-import { spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
+import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -14,6 +15,26 @@ import {
   saveIncomingFile,
   timingSafeTokenEqual
 } from './lib/security.js';
+
+const execFileAsync = promisify(execFile);
+const MODEL_NAME_REGEX = /^[a-zA-Z0-9._:/-]{1,100}$/;
+
+function parseModelsOutput(rawOutput) {
+  const clean = String(rawOutput || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const models = [];
+  const seen = new Set();
+
+  for (const rawLine of clean.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^[-=─│┌┐└┘]+$/.test(line)) continue;
+    const firstToken = line.split(/\s+/)[0];
+    if (!firstToken || /^(id|name|model|available|models:?)$/i.test(firstToken)) continue;
+    if (!MODEL_NAME_REGEX.test(firstToken) || seen.has(firstToken)) continue;
+    seen.add(firstToken);
+    models.push({ id: firstToken, label: line });
+  }
+  return models;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,6 +88,19 @@ export async function createBridgeServer(customConfig = {}) {
     status: 'ok',
     service: 'antigravity-bridge'
   }));
+
+  // List available models from `agy models`
+  app.get('/models', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+    try {
+      const { stdout } = await execFileAsync(AGY_CMD, ['models'], { timeout: 10000 });
+      return { models: parseModelsOutput(stdout) };
+    } catch (err) {
+      return { models: [], error: err.message };
+    }
+  });
 
   // List recent files in .agent-inbox or workspace root
   app.get('/files', async (req, reply) => {
@@ -218,9 +252,16 @@ export async function createBridgeServer(customConfig = {}) {
           }
         }
 
-        sendJson({ type: 'start', prompt: promptText });
+        const selectedModel =
+          typeof msg.model === 'string' && MODEL_NAME_REGEX.test(msg.model.trim())
+            ? msg.model.trim()
+            : '';
 
-        const proc = spawn(AGY_CMD, ['-p', finalPrompt], {
+        const agyArgs = selectedModel ? ['--model', selectedModel, '-p', finalPrompt] : ['-p', finalPrompt];
+
+        sendJson({ type: 'start', prompt: promptText, model: selectedModel || undefined });
+
+        const proc = spawn(AGY_CMD, agyArgs, {
           cwd: WORKSPACE_DIR,
           env: { ...process.env, DISPLAY: DISPLAY_ENV }
         });

@@ -79,6 +79,9 @@ test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => 
     const unauthRes = await app.inject({ method: 'GET', url: '/files' });
     assert.equal(unauthRes.statusCode, 401);
 
+    const unauthModelsRes = await app.inject({ method: 'GET', url: '/models' });
+    assert.equal(unauthModelsRes.statusCode, 401);
+
     const filesRes = await app.inject({
       method: 'GET',
       url: '/files',

@@ -1,5 +1,6 @@
 const STORAGE_SECRET_KEY = 'agy_remote_secret';
 const STORAGE_URL_KEY = 'agy_remote_url';
+const STORAGE_MODEL_KEY = 'agy_remote_model';
 
 const els = {
   statusBadge: document.getElementById('statusBadge'),
@@ -8,6 +9,7 @@ const els = {
   attachedList: document.getElementById('attachedList'),
   fileInput: document.getElementById('fileInput'),
   uploadTarget: document.getElementById('uploadTarget'),
+  modelSelect: document.getElementById('modelSelect'),
   uploadStatus: document.getElementById('uploadStatus'),
   promptForm: document.getElementById('promptForm'),
   promptInput: document.getElementById('promptInput'),
@@ -115,6 +117,7 @@ function connectWebSocket() {
         isAuthed = true;
         setStatus('online', 'Bagli');
         appendLog('Sunucu baglantisi ve kimlik dogrulamasi basarili.', 'system');
+        loadAvailableModels();
       } else if (msg.type === 'start') {
         setRunning(true);
       } else if (msg.type === 'log') {
@@ -143,6 +146,39 @@ function connectWebSocket() {
 
   ws.addEventListener('error', () => {
     setStatus('offline', 'Baglanti hatasi');
+  });
+}
+
+async function loadAvailableModels() {
+  const secret = getSecret();
+  if (!secret || !els.modelSelect) return;
+  try {
+    const res = await fetch(`${getBaseUrl()}/models`, {
+      headers: { Authorization: `Bearer ${secret}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const savedModel = localStorage.getItem(STORAGE_MODEL_KEY) || '';
+    els.modelSelect.innerHTML = '<option value="">Model: Varsayilan</option>';
+    (data.models || []).forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.label || m.id;
+      els.modelSelect.appendChild(opt);
+    });
+    if (savedModel) {
+      els.modelSelect.value = savedModel;
+    }
+  } catch {
+    // Sessizce varsayilan modelde kal
+  }
+}
+
+if (els.modelSelect) {
+  els.modelSelect.addEventListener('change', () => {
+    const val = els.modelSelect.value;
+    if (val) localStorage.setItem(STORAGE_MODEL_KEY, val);
+    else localStorage.removeItem(STORAGE_MODEL_KEY);
   });
 }
 
@@ -204,8 +240,9 @@ els.promptForm.addEventListener('submit', (e) => {
     return;
   }
 
-  appendLog(`> ${prompt}`, 'user');
-  ws.send(JSON.stringify({ prompt, attachedFiles }));
+  const selectedModel = els.modelSelect ? els.modelSelect.value : '';
+  appendLog(`> ${prompt}${selectedModel ? ` [${selectedModel}]` : ''}`, 'user');
+  ws.send(JSON.stringify({ prompt, attachedFiles, model: selectedModel || undefined }));
   els.promptInput.value = '';
   attachedFiles = [];
   renderAttachments();
