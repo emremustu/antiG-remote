@@ -41,6 +41,7 @@ echo "[2/4] Izole 'agentuser' kullanicisi olusturuluyor..."
 if ! id "agentuser" &>/dev/null; then
   adduser --disabled-password --gecos "" agentuser
 fi
+chown -R agentuser:agentuser /home/agentuser
 
 # Guvenlik kontrolu: agentuser sudo grubunda olmamali
 if id -nG agentuser | grep -qw "sudo"; then
