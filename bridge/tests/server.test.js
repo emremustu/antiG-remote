@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import AdmZip from 'adm-zip';
+import {
+  isInsideDir,
+  safeExtractZip,
+  sanitizeFilename,
+  timingSafeTokenEqual
+} from '../lib/security.js';
+import { createBridgeServer } from '../server.js';
+
+const TEST_SECRET = 'a'.repeat(40);
+
+test('sanitizeFilename strips path traversal and unsafe characters', () => {
+  assert.equal(sanitizeFilename('../../etc/passwd'), 'passwd');
+  assert.equal(sanitizeFilename('rapor (2026).pdf'), 'rapor__2026_.pdf');
+  assert.equal(sanitizeFilename('..'), 'dosya');
+});
+
+test('isInsideDir blocks sibling prefix bypass', () => {
+  const base = path.resolve('/tmp/workspace');
+  assert.equal(isInsideDir(base, path.join(base, 'file.txt')), true);
+  assert.equal(isInsideDir(base, path.resolve('/tmp/workspace-evil/file.txt')), false);
+});
+
+test('timingSafeTokenEqual validates matching and mismatching tokens', () => {
+  assert.equal(timingSafeTokenEqual(TEST_SECRET, TEST_SECRET), true);
+  assert.equal(timingSafeTokenEqual(TEST_SECRET, 'b'.repeat(40)), false);
+  assert.equal(timingSafeTokenEqual('short', TEST_SECRET), false);
+});
+
+test('safeExtractZip extracts valid archive and blocks Zip Slip', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-zip-test-'));
+  try {
+    const validZipPath = path.join(tmpRoot, 'valid.zip');
+    const validZip = new AdmZip();
+    validZip.addFile('hello.txt', Buffer.from('merhaba dunya'));
+    validZip.writeZip(validZipPath);
+
+    const outDir = path.join(tmpRoot, 'out');
+    fs.mkdirSync(outDir);
+    const stats = safeExtractZip(validZipPath, outDir);
+    assert.equal(stats.entriesCount, 1);
+    assert.equal(fs.readFileSync(path.join(outDir, 'hello.txt'), 'utf8'), 'merhaba dunya');
+
+    // Zip Slip archive (force raw entryName with traversal)
+    const evilZipPath = path.join(tmpRoot, 'evil.zip');
+    const evilZip = new AdmZip();
+    evilZip.addFile('evil.txt', Buffer.from('bad'));
+    evilZip.getEntries()[0].entryName = '../../evil.txt';
+    evilZip.writeZip(evilZipPath);
+
+    assert.throws(() => safeExtractZip(evilZipPath, outDir), /Zip Slip/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => {
+  const tmpWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-ws-test-'));
+  const app = createBridgeServer({
+    secret: TEST_SECRET,
+    workspaceDir: tmpWorkspace,
+    logger: false
+  });
+
+  try {
+    const healthRes = await app.inject({ method: 'GET', url: '/health' });
+    assert.equal(healthRes.statusCode, 200);
+    assert.equal(healthRes.json().status, 'ok');
+
+    const indexRes = await app.inject({ method: 'GET', url: '/' });
+    assert.equal(indexRes.statusCode, 200);
+    assert.match(indexRes.body, /Antigravity Remote/);
+
+    const unauthRes = await app.inject({ method: 'GET', url: '/files' });
+    assert.equal(unauthRes.statusCode, 401);
+
+    const filesRes = await app.inject({
+      method: 'GET',
+      url: '/files',
+      headers: { authorization: `Bearer ${TEST_SECRET}` }
+    });
+    assert.equal(filesRes.statusCode, 200);
+    assert.deepEqual(filesRes.json(), { workspace: [], inbox: [] });
+
+    // Multipart upload to agent inbox
+    const boundary = '----AgyTestBoundary12345';
+    const payload = [
+      `--${boundary}`,
+      'Content-Disposition: form-data; name="target"',
+      '',
+      'agent',
+      `--${boundary}`,
+      'Content-Disposition: form-data; name="files"; filename="notlar.txt"',
+      'Content-Type: text/plain',
+      '',
+      'ornek icerik',
+      `--${boundary}--`,
+      ''
+    ].join('\r\n');
+
+    const uploadRes = await app.inject({
+      method: 'POST',
+      url: '/upload',
+      headers: {
+        authorization: `Bearer ${TEST_SECRET}`,
+        'content-type': `multipart/form-data; boundary=${boundary}`
+      },
+      payload
+    });
+
+    assert.equal(uploadRes.statusCode, 200);
+    const body = uploadRes.json();
+    assert.equal(body.status, 'ok');
+    assert.equal(body.files.length, 1);
+    assert.equal(body.files[0].target, 'agent');
+    assert.match(body.files[0].relativePath, /^\.agent-inbox\/\d+_notlar\.txt$/);
+  } finally {
+    await app.close();
+    fs.rmSync(tmpWorkspace, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,16 @@
+[Unit]
+Description=Antigravity Agent Mobile PWA Bridge Service
+After=network.target
+
+[Service]
+User=agentuser
+Group=agentuser
+WorkingDirectory=/home/agentuser/bridge
+Environment=PATH=/home/agentuser/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node /home/agentuser/bridge/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

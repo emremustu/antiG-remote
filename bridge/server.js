@@ -1,0 +1,260 @@
+import Fastify from 'fastify';
+import websocket from '@fastify/websocket';
+import multipart from '@fastify/multipart';
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import { spawn } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import {
+  isAuthorizedHeader,
+  isInsideDir,
+  saveIncomingFile,
+  timingSafeTokenEqual
+} from './lib/security.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.join(__dirname, '.env') });
+
+export function createBridgeServer(customConfig = {}) {
+  const API_SECRET = customConfig.secret ?? process.env.AGENT_SECRET;
+  const WORKSPACE_DIR = path.resolve(
+    customConfig.workspaceDir ?? process.env.WORKSPACE_DIR ?? '/home/agentuser/workspace'
+  );
+  const INBOX_DIR = path.join(WORKSPACE_DIR, '.agent-inbox');
+  const AGY_CMD = customConfig.agyCmd ?? process.env.AGY_CMD ?? 'agy';
+  const DISPLAY_ENV = customConfig.display ?? process.env.DISPLAY ?? ':99';
+  const ALLOWED_ORIGINS = (customConfig.allowedOrigins ?? process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (!API_SECRET || API_SECRET.length < 32) {
+    throw new Error('AGENT_SECRET en az 32 karakter olmalidir.');
+  }
+
+  fs.mkdirSync(INBOX_DIR, { recursive: true });
+
+  const app = Fastify({ logger: customConfig.logger ?? true });
+
+  app.register(cors, {
+    origin: ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS : true
+  });
+
+  app.register(websocket);
+
+  app.register(multipart, {
+    limits: {
+      fileSize: 50 * 1024 * 1024, // Maksimum 50 MB
+      files: 5
+    }
+  });
+
+  const pwaDir = path.resolve(__dirname, '../pwa');
+  if (fs.existsSync(pwaDir)) {
+    app.register(fastifyStatic, {
+      root: pwaDir,
+      prefix: '/'
+    });
+  }
+
+  // Healthcheck endpoint (public, no secret info)
+  app.get('/health', async () => ({
+    status: 'ok',
+    service: 'antigravity-bridge'
+  }));
+
+  // List recent files in .agent-inbox or workspace root
+  app.get('/files', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+
+    const listDir = (dir, base) => {
+      if (!fs.existsSync(dir)) return [];
+      return fs.readdirSync(dir, { withFileTypes: true }).map((entry) => {
+        const full = path.join(dir, entry.name);
+        return {
+          name: entry.name,
+          isDirectory: entry.isDirectory(),
+          relativePath: path.relative(base, full).replace(/\\/g, '/')
+        };
+      });
+    };
+
+    return {
+      workspace: listDir(WORKSPACE_DIR, WORKSPACE_DIR).filter((e) => e.name !== '.agent-inbox'),
+      inbox: listDir(INBOX_DIR, WORKSPACE_DIR)
+    };
+  });
+
+  // Upload endpoint for documents & ZIP archives
+  app.post('/upload', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+
+    const parts = req.parts();
+    let targetMode = req.query?.target === 'workspace' ? 'workspace' : 'agent';
+    const uploadedFiles = [];
+
+    try {
+      for await (const part of parts) {
+        if (part.type === 'field' && part.fieldname === 'target') {
+          targetMode = part.value === 'workspace' ? 'workspace' : 'agent';
+        } else if (part.type === 'file') {
+          const buffer = await part.toBuffer();
+          const info = saveIncomingFile(buffer, part.filename, targetMode, WORKSPACE_DIR, INBOX_DIR);
+          uploadedFiles.push(info);
+        }
+      }
+      return { status: 'ok', files: uploadedFiles };
+    } catch (err) {
+      return reply.code(400).send({ error: err.message });
+    }
+  });
+
+  // Live WebSocket bridge for Antigravity CLI (`agy`)
+  app.get('/ws', { websocket: true }, (socket, req) => {
+    // Support both header-based auth (CLI/native clients) and first-message auth (browser PWA)
+    let authenticated = isAuthorizedHeader(req.headers['authorization'], API_SECRET);
+    let activeProc = null;
+
+    const sendJson = (payload) => {
+      if (socket.readyState === 1) {
+        socket.send(JSON.stringify(payload));
+      }
+    };
+
+    if (authenticated) {
+      sendJson({ type: 'auth_ok' });
+    }
+
+    // Require auth within 10 seconds if not already authenticated via header
+    const authTimer = authenticated
+      ? null
+      : setTimeout(() => {
+          if (!authenticated) {
+            sendJson({ type: 'err', data: 'Kimlik dogrulama zaman asimi.' });
+            socket.close(1008, 'Yetkisiz erisim');
+          }
+        }, 10000);
+
+    socket.on('close', () => {
+      if (authTimer) clearTimeout(authTimer);
+      if (activeProc && !activeProc.killed) {
+        activeProc.kill('SIGTERM');
+      }
+    });
+
+    socket.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString());
+
+        // 1. Handle first-message auth from browser WebSocket
+        if (!authenticated) {
+          if (msg.type === 'auth' && timingSafeTokenEqual(msg.token, API_SECRET)) {
+            authenticated = true;
+            if (authTimer) clearTimeout(authTimer);
+            sendJson({ type: 'auth_ok' });
+          } else {
+            sendJson({ type: 'err', data: 'Gecersiz veya eksik erisim anahtari.' });
+            socket.close(1008, 'Yetkisiz erisim');
+          }
+          return;
+        }
+
+        // 2. Handle interactive stdin forwarding (e.g. y/n approvals)
+        if (msg.type === 'stdin') {
+          if (activeProc && !activeProc.killed && activeProc.stdin.writable) {
+            activeProc.stdin.write(String(msg.data ?? ''));
+          } else {
+            sendJson({ type: 'err', data: 'Aktif bir ajan sureci yok.' });
+          }
+          return;
+        }
+
+        // 3. Handle process cancellation
+        if (msg.type === 'cancel') {
+          if (activeProc && !activeProc.killed) {
+            activeProc.kill('SIGTERM');
+            sendJson({ type: 'log', data: '\n[Islem kullanici tarafindan durduruldu]\n' });
+          }
+          return;
+        }
+
+        // 4. Handle prompt execution
+        const promptText = typeof msg.prompt === 'string' ? msg.prompt.trim() : '';
+        if (!promptText) return;
+
+        if (activeProc && !activeProc.killed) {
+          sendJson({
+            type: 'err',
+            data: 'Su anda calisan bir gorev var. Bitmesini bekleyin veya durdurun.'
+          });
+          return;
+        }
+
+        let finalPrompt = promptText;
+        if (Array.isArray(msg.attachedFiles) && msg.attachedFiles.length > 0) {
+          const validPaths = msg.attachedFiles
+            .map((p) => path.resolve(WORKSPACE_DIR, String(p)))
+            .filter((full) => isInsideDir(WORKSPACE_DIR, full) && fs.existsSync(full))
+            .map((full) => path.relative(WORKSPACE_DIR, full).replace(/\\/g, '/'));
+
+          if (validPaths.length > 0) {
+            finalPrompt = `[Eklenen Belgeler: ${validPaths.join(', ')}]\n\n${finalPrompt}`;
+          }
+        }
+
+        sendJson({ type: 'start', prompt: promptText });
+
+        const proc = spawn(AGY_CMD, ['-p', finalPrompt], {
+          cwd: WORKSPACE_DIR,
+          env: { ...process.env, DISPLAY: DISPLAY_ENV }
+        });
+
+        activeProc = proc;
+
+        proc.stdout.on('data', (data) => {
+          sendJson({ type: 'log', data: data.toString() });
+        });
+
+        proc.stderr.on('data', (data) => {
+          sendJson({ type: 'err', data: data.toString() });
+        });
+
+        proc.on('error', (err) => {
+          activeProc = null;
+          sendJson({ type: 'err', data: `Ajan baslatilamadi: ${err.message}` });
+          sendJson({ type: 'done', code: 1 });
+        });
+
+        proc.on('close', (code) => {
+          activeProc = null;
+          sendJson({ type: 'done', code: code ?? 0 });
+        });
+      } catch (err) {
+        sendJson({ type: 'err', data: `Gecersiz mesaj: ${err.message}` });
+      }
+    });
+  });
+
+  return app;
+}
+
+// Start server when run directly
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isMain) {
+  const host = process.env.HOST || '127.0.0.1';
+  const port = Number(process.env.PORT || 8080);
+  const app = createBridgeServer();
+  app.listen({ port, host }).catch((err) => {
+    app.log.error(err);
+    process.exit(1);
+  });
+}

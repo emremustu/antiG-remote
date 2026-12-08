@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "google-workspace": {
+      "command": "uvx",
+      "args": ["workspace-mcp", "--tools", "gmail", "calendar"],
+      "envFile": "/home/agentuser/.gemini/antigravity-cli/workspace.env"
+    },
+    "chrome-browser": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest", "--browserUrl", "http://127.0.0.1:9222"]
+    }
+  }
+}

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b101b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Antigravity Remote</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/icon.svg" alt="AGY" class="brand-icon" />
+        <div>
+          <h1>Antigravity Remote</h1>
+          <span id="statusBadge" class="status-badge offline">Baglanti bekleniyor</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="clearBtn" class="icon-btn" title="Terminali Temizle" aria-label="Temizle">Temizle</button>
+        <button id="settingsBtn" class="icon-btn primary-outline" title="Ayarlar" aria-label="Ayarlar">Ayarlar</button>
+      </div>
+    </header>
+
+    <section class="quick-prompts" aria-label="Hizli Komutlar">
+      <button class="chip" data-prompt="Bugunku takvim etkinliklerimi listele ve okunmamis son 3 maili ozetle.">Takvim &amp; Mail</button>
+      <button class="chip" data-prompt="Workspace ve .agent-inbox icindeki dosyalari listele ve durum ozeti ver.">Workspace Durumu</button>
+      <button class="chip" data-prompt="Acik olan Chrome tarayicisindaki mevcut sekmeleri kontrol et.">Chrome Kontrol</button>
+    </section>
+
+    <main id="terminal" class="terminal" role="log" aria-live="polite">
+      <div class="log-line system">Antigravity Remote hazir. Baglanmak icin sag ustten AGENT_SECRET anahtarinizi girin.</div>
+    </main>
+
+    <section id="runningBar" class="running-bar hidden">
+      <span class="pulse-dot"></span>
+      <span>Ajan calisiyor...</span>
+      <div class="running-actions">
+        <button id="approveBtn" class="btn-sm success">Onayla (y)</button>
+        <button id="rejectBtn" class="btn-sm warn">Reddet (n)</button>
+        <button id="cancelBtn" class="btn-sm danger">Durdur</button>
+      </div>
+    </section>
+
+    <footer class="composer-area">
+      <div id="attachedList" class="attached-list hidden"></div>
+
+      <div class="upload-row">
+        <label class="file-picker-btn">
+          <span>+ Belge / ZIP Ekle</span>
+          <input id="fileInput" type="file" multiple hidden />
+        </label>
+        <select id="uploadTarget" class="target-select" aria-label="Yukleme Hedefi">
+          <option value="agent">Ajana Gonder (.agent-inbox)</option>
+          <option value="workspace">Workspace'e Yukle (~/workspace)</option>
+        </select>
+        <span id="uploadStatus" class="upload-status"></span>
+      </div>
+
+      <form id="promptForm" class="prompt-form">
+        <textarea
+          id="promptInput"
+          rows="2"
+          placeholder="Antigravity'ye komut yazin..."
+          autocomplete="off"
+        ></textarea>
+        <button id="sendBtn" type="submit" class="send-btn">Gonder</button>
+      </form>
+    </footer>
+  </div>
+
+  <!-- Ayarlar Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <h2 id="settingsTitle">Baglanti Ayarlari</h2>
+      <p class="modal-desc">
+        <code>AGENT_SECRET</code> anahtariniz yalnizca bu cihazdaki <code>localStorage</code> alaninda saklanir.
+      </p>
+
+      <label class="field">
+        <span>Sunucu Adresi (Bos birakilirsa mevcut adres)</span>
+        <input id="serverUrlInput" type="url" placeholder="https://agent.alanadiniz.com" />
+      </label>
+
+      <label class="field">
+        <span>Erisim Anahtari (AGENT_SECRET)</span>
+        <input id="secretInput" type="password" placeholder="En az 32 karakterli gizli anahtar" />
+      </label>
+
+      <div class="modal-actions">
+        <button id="closeSettingsBtn" type="button" class="btn-secondary">Vazgec</button>
+        <button id="saveSettingsBtn" type="button" class="btn-primary">Kaydet ve Baglan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

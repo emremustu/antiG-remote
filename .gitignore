@@ -1,0 +1,5 @@
+node_modules/
+bridge/.env
+*.tar.gz
+.DS_Store
+Thumbs.db
