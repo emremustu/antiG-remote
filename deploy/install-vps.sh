@@ -9,7 +9,7 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-echo "[1/4] Sistem paketleri, Node.js 20 ve Caddy kuruluyor..."
+echo "[1/4] Sistem paketleri, Node.js 24 ve Caddy kuruluyor..."
 apt-get update
 apt-get install -y debian-keyring debian-archive-keyring apt-transport-https ca-certificates gnupg curl git unzip xvfb x11vnc tmux chromium-browser
 
@@ -21,19 +21,19 @@ if ! command -v caddy &>/dev/null; then
   apt-get install -y caddy
 fi
 
-# Fastify v5 icin Node.js >= 20 kurulumu
+# Fastify v5 ve guncel LTS icin Node.js >= 24 kurulumu
 NEED_NODE=0
 if ! command -v node &>/dev/null; then
   NEED_NODE=1
 else
   NODE_MAJOR=$(node -v | sed 's/v\([0-9]*\).*/\1/')
-  if [[ "$NODE_MAJOR" -lt 20 ]]; then
+  if [[ "$NODE_MAJOR" -lt 24 ]]; then
     NEED_NODE=1
   fi
 fi
 
 if [[ "$NEED_NODE" -eq 1 ]]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get install -y nodejs
 fi
 
