@@ -130,6 +130,12 @@ export async function createBridgeServer(customConfig = {}) {
       }
     };
 
+    const pingInterval = setInterval(() => {
+      if (socket.readyState === 1) {
+        socket.ping();
+      }
+    }, 25000);
+
     if (authenticated) {
       sendJson({ type: 'auth_ok' });
     }
@@ -145,6 +151,7 @@ export async function createBridgeServer(customConfig = {}) {
         }, 10000);
 
     socket.on('close', () => {
+      clearInterval(pingInterval);
       if (authTimer) clearTimeout(authTimer);
       if (activeProc && !activeProc.killed) {
         activeProc.kill('SIGTERM');
