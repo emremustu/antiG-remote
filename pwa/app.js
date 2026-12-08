@@ -31,6 +31,7 @@ let ws = null;
 let isAuthed = false;
 let attachedFiles = [];
 let reconnectTimer = null;
+let currentStreamEl = null;
 
 function getBaseUrl() {
   const saved = (localStorage.getItem(STORAGE_URL_KEY) || '').trim();
@@ -47,6 +48,18 @@ function setStatus(state, text) {
 }
 
 function appendLog(text, kind = 'log') {
+  if (kind === 'log') {
+    if (!currentStreamEl) {
+      currentStreamEl = document.createElement('div');
+      currentStreamEl.className = 'log-line log';
+      els.terminal.appendChild(currentStreamEl);
+    }
+    currentStreamEl.textContent += text;
+    els.terminal.scrollTop = els.terminal.scrollHeight;
+    return;
+  }
+
+  currentStreamEl = null;
   const div = document.createElement('div');
   div.className = `log-line ${kind}`;
   div.textContent = text;
@@ -119,6 +132,7 @@ function connectWebSocket() {
         appendLog('Sunucu baglantisi ve kimlik dogrulamasi basarili.', 'system');
         loadAvailableModels();
       } else if (msg.type === 'start') {
+        currentStreamEl = null;
         setRunning(true);
       } else if (msg.type === 'log') {
         appendLog(msg.data, 'log');
@@ -265,6 +279,7 @@ document.querySelectorAll('.chip').forEach((chip) => {
 });
 
 els.clearBtn.addEventListener('click', () => {
+  currentStreamEl = null;
   els.terminal.innerHTML = '';
 });
 
