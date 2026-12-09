@@ -33,7 +33,7 @@ AGENT_SECRET=${SECRET}
 WORKSPACE_DIR=/home/agentuser/workspace
 HOST=127.0.0.1
 PORT=8080
-ALLOWED_ORIGINS=https://agent.datolix.com
+ALLOWED_ORIGINS=https://agent.alanadiniz.com
 AGY_CMD=agy
 DISPLAY=:99
 EOF
