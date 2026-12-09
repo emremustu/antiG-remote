@@ -159,6 +159,47 @@ export async function createBridgeServer(customConfig = {}) {
     }
   });
 
+  // Delete a specific conversation via `agy conversations clean --yes <id>`
+  app.delete('/conversations/:id', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+    const id = typeof req.params?.id === 'string' ? req.params.id.trim() : '';
+    if (!id || !CONVERSATION_ID_REGEX.test(id) || id.startsWith('-')) {
+      return reply.code(400).send({ error: 'Gecersiz sohbet kimligi.' });
+    }
+    try {
+      const { stdout } = await execFileAsync(AGY_CMD, ['conversations', 'clean', '--yes', id], {
+        cwd: WORKSPACE_DIR,
+        timeout: 10000
+      });
+      return { status: 'ok', id, output: stdout.trim() };
+    } catch (err) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  // Clean old conversations keeping the N most recent
+  app.post('/conversations/clean', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+    const keepRecent = Number(req.body?.keepRecent ?? 5);
+    if (!Number.isInteger(keepRecent) || keepRecent < 0 || keepRecent > 100) {
+      return reply.code(400).send({ error: 'Gecersiz keepRecent degeri (0-100).' });
+    }
+    try {
+      const { stdout } = await execFileAsync(
+        AGY_CMD,
+        ['conversations', 'clean', '--yes', '--keep-recent', String(keepRecent)],
+        { cwd: WORKSPACE_DIR, timeout: 15000 }
+      );
+      return { status: 'ok', keepRecent, output: stdout.trim() };
+    } catch (err) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
   // List files in workspace and .agent-inbox (recursive up to depth 3)
   app.get('/files', async (req, reply) => {
     if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {

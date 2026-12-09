@@ -22,6 +22,7 @@ const els = {
   chatsModal: document.getElementById('chatsModal'),
   chatsList: document.getElementById('chatsList'),
   newChatBtn: document.getElementById('newChatBtn'),
+  cleanChatsBtn: document.getElementById('cleanChatsBtn'),
   refreshChatsModalBtn: document.getElementById('refreshChatsModalBtn'),
   closeChatsBtn: document.getElementById('closeChatsBtn'),
   filesBtn: document.getElementById('filesBtn'),
@@ -301,6 +302,9 @@ async function renderChatsModal() {
     meta.appendChild(titleEl);
     meta.appendChild(subEl);
 
+    const actions = document.createElement('div');
+    actions.className = 'file-actions';
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = activeId === c.id ? 'btn-sm warn' : 'btn-sm success';
@@ -310,8 +314,31 @@ async function renderChatsModal() {
       els.chatsModal.classList.add('hidden');
     });
 
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-sm danger';
+    delBtn.textContent = 'Sil';
+    delBtn.addEventListener('click', async () => {
+      if (!confirm(`"${c.title || c.id}" sohbeti silinsin mi?`)) return;
+      try {
+        const res = await fetch(`${getBaseUrl()}/conversations/${encodeURIComponent(c.id)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getSecret()}` }
+        });
+        if (!res.ok) throw new Error('Silme basarisiz');
+        if (localStorage.getItem(STORAGE_CONV_KEY) === c.id) {
+          selectConversation('', 'Yeni Sohbet');
+        }
+        renderChatsModal();
+      } catch (err) {
+        appendLog(`Sohbet silme hatasi: ${err.message}`, 'err');
+      }
+    });
+
+    actions.appendChild(btn);
+    actions.appendChild(delBtn);
     row.appendChild(meta);
-    row.appendChild(btn);
+    row.appendChild(actions);
     els.chatsList.appendChild(row);
   });
 }
@@ -326,6 +353,26 @@ if (els.newChatBtn) {
   els.newChatBtn.addEventListener('click', () => {
     selectConversation('', 'Yeni Sohbet');
     els.chatsModal.classList.add('hidden');
+  });
+}
+if (els.cleanChatsBtn) {
+  els.cleanChatsBtn.addEventListener('click', async () => {
+    if (!confirm('En yeni 5 sohbet korunup daha eskiler kalici olarak silinsin mi?')) return;
+    try {
+      const res = await fetch(`${getBaseUrl()}/conversations/clean`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${getSecret()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ keepRecent: 5 })
+      });
+      if (!res.ok) throw new Error('Temizleme basarisiz');
+      selectConversation('', 'Yeni Sohbet');
+      renderChatsModal();
+    } catch (err) {
+      appendLog(`Sohbet temizleme hatasi: ${err.message}`, 'err');
+    }
   });
 }
 if (els.refreshChatsModalBtn) {

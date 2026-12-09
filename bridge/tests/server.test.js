@@ -102,6 +102,27 @@ test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => 
     const unauthConvRes = await app.inject({ method: 'GET', url: '/conversations' });
     assert.equal(unauthConvRes.statusCode, 401);
 
+    const unauthDelConvRes = await app.inject({ method: 'DELETE', url: '/conversations/abc' });
+    assert.equal(unauthDelConvRes.statusCode, 401);
+
+    const badDelConvRes = await app.inject({
+      method: 'DELETE',
+      url: '/conversations/--help',
+      headers: { authorization: `Bearer ${TEST_SECRET}` }
+    });
+    assert.equal(badDelConvRes.statusCode, 400);
+
+    const badCleanRes = await app.inject({
+      method: 'POST',
+      url: '/conversations/clean',
+      headers: {
+        authorization: `Bearer ${TEST_SECRET}`,
+        'content-type': 'application/json'
+      },
+      payload: JSON.stringify({ keepRecent: -1 })
+    });
+    assert.equal(badCleanRes.statusCode, 400);
+
     const unauthDlRes = await app.inject({ method: 'GET', url: '/download?path=test.txt' });
     assert.equal(unauthDlRes.statusCode, 401);
 
