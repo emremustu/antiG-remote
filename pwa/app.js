@@ -101,7 +101,7 @@ function renderAttachments() {
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.textContent = '×';
-    removeBtn.title = 'Eki kaldir';
+    removeBtn.title = 'Eki kaldır';
     removeBtn.addEventListener('click', () => {
       attachedFiles.splice(idx, 1);
       renderAttachments();
@@ -130,7 +130,7 @@ function connectWebSocket() {
   isAuthed = false;
   const baseUrl = getBaseUrl();
   const wsUrl = baseUrl.replace(/^http/i, 'ws') + '/ws';
-  setStatus('connecting', 'Baglaniyor...');
+  setStatus('connecting', 'Bağlanıyor...');
 
   ws = new WebSocket(wsUrl);
 
@@ -143,8 +143,8 @@ function connectWebSocket() {
       const msg = JSON.parse(event.data);
       if (msg.type === 'auth_ok') {
         isAuthed = true;
-        setStatus('online', 'Bagli');
-        appendLog('Sunucu baglantisi ve kimlik dogrulamasi basarili.', 'system');
+        setStatus('online', 'Bağlı');
+        appendLog('Sunucu bağlantısı ve kimlik doğrulaması başarılı.', 'system');
         loadAvailableModels();
         loadConversations();
       } else if (msg.type === 'start') {
@@ -156,7 +156,7 @@ function connectWebSocket() {
         appendLog(msg.data, 'err');
       } else if (msg.type === 'done') {
         setRunning(false);
-        appendLog(`[Tamamlandi - Cikis kodu: ${msg.code}]`, 'done');
+        appendLog(`[Tamamlandı • Çıkış kodu: ${msg.code}]`, 'done');
         loadConversations();
       }
     } catch {
@@ -168,15 +168,15 @@ function connectWebSocket() {
     isAuthed = false;
     setRunning(false);
     if (ev.code === 1008) {
-      setStatus('offline', 'Yetkisiz erisim');
+      setStatus('offline', 'Yetkisiz erişim');
     } else {
-      setStatus('offline', 'Baglanti kesildi');
+      setStatus('offline', 'Bağlantı kesildi');
       reconnectTimer = setTimeout(connectWebSocket, 4000);
     }
   });
 
   ws.addEventListener('error', () => {
-    setStatus('offline', 'Baglanti hatasi');
+    setStatus('offline', 'Bağlantı hatası');
   });
 }
 
@@ -190,7 +190,7 @@ async function loadAvailableModels() {
     if (!res.ok) return;
     const data = await res.json();
     const savedModel = localStorage.getItem(STORAGE_MODEL_KEY) || '';
-    els.modelSelect.innerHTML = '<option value="">Model: Varsayilan</option>';
+    els.modelSelect.innerHTML = '<option value="">Model: Varsayılan</option>';
     (data.models || []).forEach((m) => {
       const opt = document.createElement('option');
       opt.value = m.id;
@@ -201,7 +201,7 @@ async function loadAvailableModels() {
       els.modelSelect.value = savedModel;
     }
   } catch {
-    // Sessizce varsayilan modelde kal
+    // Sessizce varsayılan modelde kal
   }
 }
 
@@ -255,10 +255,10 @@ function selectConversation(id, label) {
 
 async function renderChatsModal() {
   if (!getSecret()) {
-    els.chatsList.textContent = 'Once Ayarlar bolumunden AGENT_SECRET girin.';
+    els.chatsList.textContent = 'Önce Ayarlar bölümünden AGENT_SECRET girin.';
     return;
   }
-  els.chatsList.textContent = 'Yukleniyor...';
+  els.chatsList.textContent = 'Yükleniyor...';
   const list = await loadConversations();
   els.chatsList.innerHTML = '';
 
@@ -267,11 +267,11 @@ async function renderChatsModal() {
   const continueRow = document.createElement('div');
   continueRow.className = 'file-item';
   continueRow.innerHTML =
-    '<div class="file-meta"><div class="file-name">Son Sohbete Devam Et (--continue)</div><div class="file-size">En son kaldiginiz yerden devam eder</div></div>';
+    '<div class="file-meta"><div class="file-name">Son Sohbete Devam Et (--continue)</div><div class="file-size">En son kaldığınız yerden devam eder</div></div>';
   const contBtn = document.createElement('button');
   contBtn.type = 'button';
   contBtn.className = 'btn-sm warn';
-  contBtn.textContent = activeId === '__continue__' ? 'Secili' : 'Sec';
+  contBtn.textContent = activeId === '__continue__' ? 'Seçili' : 'Seç';
   contBtn.addEventListener('click', () => {
     selectConversation('__continue__', 'Son Sohbete Devam Et');
     els.chatsModal.classList.add('hidden');
@@ -282,7 +282,7 @@ async function renderChatsModal() {
   if (list.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'file-size';
-    empty.textContent = 'Kayitli sohbet bulunamadi.';
+    empty.textContent = 'Kayıtlı sohbet bulunamadı.';
     els.chatsList.appendChild(empty);
     return;
   }
@@ -308,7 +308,7 @@ async function renderChatsModal() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = activeId === c.id ? 'btn-sm warn' : 'btn-sm success';
-    btn.textContent = activeId === c.id ? 'Secili' : 'Devam Et';
+    btn.textContent = activeId === c.id ? 'Seçili' : 'Devam Et';
     btn.addEventListener('click', () => {
       selectConversation(c.id, c.title || c.id);
       els.chatsModal.classList.add('hidden');
@@ -325,13 +325,13 @@ async function renderChatsModal() {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${getSecret()}` }
         });
-        if (!res.ok) throw new Error('Silme basarisiz');
+        if (!res.ok) throw new Error('Silme başarısız');
         if (localStorage.getItem(STORAGE_CONV_KEY) === c.id) {
           selectConversation('', 'Yeni Sohbet');
         }
         renderChatsModal();
       } catch (err) {
-        appendLog(`Sohbet silme hatasi: ${err.message}`, 'err');
+        appendLog(`Sohbet silme hatası: ${err.message}`, 'err');
       }
     });
 
@@ -357,7 +357,7 @@ if (els.newChatBtn) {
 }
 if (els.cleanChatsBtn) {
   els.cleanChatsBtn.addEventListener('click', async () => {
-    if (!confirm('En yeni 5 sohbet korunup daha eskiler kalici olarak silinsin mi?')) return;
+    if (!confirm('En yeni 5 sohbet korunup daha eskiler kalıcı olarak silinsin mi?')) return;
     try {
       const res = await fetch(`${getBaseUrl()}/conversations/clean`, {
         method: 'POST',
@@ -367,11 +367,11 @@ if (els.cleanChatsBtn) {
         },
         body: JSON.stringify({ keepRecent: 5 })
       });
-      if (!res.ok) throw new Error('Temizleme basarisiz');
+      if (!res.ok) throw new Error('Temizleme başarısız');
       selectConversation('', 'Yeni Sohbet');
       renderChatsModal();
     } catch (err) {
-      appendLog(`Sohbet temizleme hatasi: ${err.message}`, 'err');
+      appendLog(`Sohbet temizleme hatası: ${err.message}`, 'err');
     }
   });
 }
@@ -409,7 +409,7 @@ async function downloadWorkspaceFile(relPath, fileName) {
     const res = await fetch(`${getBaseUrl()}/download?path=${encodeURIComponent(relPath)}`, {
       headers: { Authorization: `Bearer ${secret}` }
     });
-    if (!res.ok) throw new Error('Indirme basarisiz');
+    if (!res.ok) throw new Error('İndirme başarısız');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -420,22 +420,22 @@ async function downloadWorkspaceFile(relPath, fileName) {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (err) {
-    appendLog(`Dosya indirme hatasi: ${err.message}`, 'err');
+    appendLog(`Dosya indirme hatası: ${err.message}`, 'err');
   }
 }
 
 async function loadWorkspaceFiles() {
   const secret = getSecret();
   if (!secret) {
-    els.filesList.textContent = 'Once Ayarlar bolumunden AGENT_SECRET girin.';
+    els.filesList.textContent = 'Önce Ayarlar bölümünden AGENT_SECRET girin.';
     return;
   }
-  els.filesList.textContent = 'Yukleniyor...';
+  els.filesList.textContent = 'Yükleniyor...';
   try {
     const res = await fetch(`${getBaseUrl()}/files`, {
       headers: { Authorization: `Bearer ${secret}` }
     });
-    if (!res.ok) throw new Error('Dosyalar alinamadi');
+    if (!res.ok) throw new Error('Dosyalar alınamadı');
     const data = await res.json();
     els.filesList.innerHTML = '';
 
@@ -486,7 +486,7 @@ async function loadWorkspaceFiles() {
         const dlBtn = document.createElement('button');
         dlBtn.type = 'button';
         dlBtn.className = 'btn-sm success';
-        dlBtn.textContent = 'Indir';
+        dlBtn.textContent = 'İndir';
         dlBtn.addEventListener('click', () => downloadWorkspaceFile(f.relativePath, f.name));
 
         actions.appendChild(attachBtn);
@@ -523,7 +523,7 @@ async function handleFileUpload(files) {
   if (!files || files.length === 0) return;
   const secret = getSecret();
   if (!secret) {
-    appendLog('Dosya yuklemek icin once Ayarlar bolumunden AGENT_SECRET girin.', 'err');
+    appendLog('Dosya yüklemek için önce Ayarlar bölümünden AGENT_SECRET girin.', 'err');
     return;
   }
 
@@ -534,7 +534,7 @@ async function handleFileUpload(files) {
     formData.append('files', file);
   }
 
-  els.uploadStatus.textContent = 'Yukleniyor...';
+  els.uploadStatus.textContent = 'Yükleniyor...';
   try {
     const res = await fetch(`${getBaseUrl()}/upload?target=${encodeURIComponent(target)}`, {
       method: 'POST',
@@ -543,7 +543,7 @@ async function handleFileUpload(files) {
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Yukleme basarisiz');
+      throw new Error(data.error || 'Yükleme başarısız');
     }
 
     data.files.forEach((f) => {
@@ -551,14 +551,14 @@ async function handleFileUpload(files) {
       if (target === 'agent' && pathToAttach && !attachedFiles.includes(pathToAttach)) {
         attachedFiles.push(pathToAttach);
       }
-      const extra = f.extracted ? ` (ZIP acildi -> ${f.extractedPath})` : '';
-      appendLog(`Yuklendi [${f.target}]: ${f.relativePath}${extra}`, 'system');
+      const extra = f.extracted ? ` (ZIP açıldı → ${f.extractedPath})` : '';
+      appendLog(`Yüklendi [${f.target}]: ${f.relativePath}${extra}`, 'system');
     });
     renderAttachments();
-    els.uploadStatus.textContent = `${data.files.length} dosya yuklendi`;
+    els.uploadStatus.textContent = `${data.files.length} dosya yüklendi`;
   } catch (err) {
     els.uploadStatus.textContent = 'Hata!';
-    appendLog(`Yukleme hatasi: ${err.message}`, 'err');
+    appendLog(`Yükleme hatası: ${err.message}`, 'err');
   } finally {
     els.fileInput.value = '';
     setTimeout(() => {
@@ -573,7 +573,7 @@ els.promptForm.addEventListener('submit', (e) => {
   if (!prompt) return;
 
   if (!ws || ws.readyState !== WebSocket.OPEN || !isAuthed) {
-    appendLog('Sunucuya bagli degilsiniz. Lutfen Ayarlar kismindan baglantiyi kontrol edin.', 'err');
+    appendLog('Sunucuya bağlı değilsiniz. Lütfen Ayarlar kısmından bağlantıyı kontrol edin.', 'err');
     return;
   }
 
@@ -649,6 +649,14 @@ els.saveSettingsBtn.addEventListener('click', () => {
   connectWebSocket();
 });
 
+// Modal dışına tıklayınca kapat
+[els.chatsModal, els.filesModal, els.settingsModal].forEach((modal) => {
+  if (!modal) return;
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+});
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
@@ -662,7 +670,7 @@ let basePromptBeforeSpeech = '';
 if (els.micBtn) {
   els.micBtn.addEventListener('click', () => {
     if (!SpeechRecognition) {
-      appendLog('Bu tarayici sesli komutu (Web Speech API) desteklemiyor.', 'err');
+      appendLog('Bu tarayıcı sesli komutu (Web Speech API) desteklemiyor.', 'err');
       return;
     }
 
@@ -681,7 +689,7 @@ if (els.micBtn) {
     recognition.onstart = () => {
       isListening = true;
       els.micBtn.classList.add('listening');
-      els.micBtn.title = 'Dinleniyor... Durdurmak icin dokunun';
+      els.micBtn.title = 'Dinleniyor... Durdurmak için dokunun';
     };
 
     recognition.onresult = (event) => {
@@ -695,7 +703,7 @@ if (els.micBtn) {
 
     recognition.onerror = (event) => {
       if (event.error !== 'aborted') {
-        appendLog(`Mikrofon hatasi: ${event.error}`, 'err');
+        appendLog(`Mikrofon hatası: ${event.error}`, 'err');
       }
     };
 

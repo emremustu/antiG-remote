@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b101b" />
+  <meta name="theme-color" content="#080d17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Antigravity Remote</title>
@@ -16,32 +16,32 @@
     <header class="topbar">
       <div class="brand">
         <img src="/icon.svg" alt="AGY" class="brand-icon" />
-        <div>
+        <div class="brand-text">
           <h1>Antigravity Remote</h1>
-          <span id="statusBadge" class="status-badge offline">Baglanti bekleniyor</span>
+          <span id="statusBadge" class="status-badge offline">Bağlantı bekleniyor</span>
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="chatsBtn" class="icon-btn" title="Sohbet Gecmisi" aria-label="Sohbetler">Sohbetler</button>
-        <button id="filesBtn" class="icon-btn" title="Workspace Dosyalari" aria-label="Dosyalar">Dosyalar</button>
-        <button id="clearBtn" class="icon-btn" title="Terminali Temizle" aria-label="Temizle">Temizle</button>
-        <button id="settingsBtn" class="icon-btn primary-outline" title="Ayarlar" aria-label="Ayarlar">Ayarlar</button>
+        <button id="chatsBtn" class="icon-btn" title="Sohbet Geçmişi" aria-label="Sohbetler">Sohbetler</button>
+        <button id="filesBtn" class="icon-btn" title="Workspace Dosyaları" aria-label="Dosyalar">Dosyalar</button>
+        <button id="clearBtn" class="icon-btn" title="Ekranı Temizle" aria-label="Temizle">Temizle</button>
+        <button id="settingsBtn" class="icon-btn primary-outline" title="Bağlantı Ayarları" aria-label="Ayarlar">Ayarlar</button>
       </div>
     </header>
 
-    <section class="quick-prompts" aria-label="Hizli Komutlar">
-      <button class="chip" data-prompt="Bugunku takvim etkinliklerimi listele ve okunmamis son 3 maili ozetle.">Takvim &amp; Mail</button>
-      <button class="chip" data-prompt="Workspace ve .agent-inbox icindeki dosyalari listele ve durum ozeti ver.">Workspace Durumu</button>
-      <button class="chip" data-prompt="Acik olan Chrome tarayicisindaki mevcut sekmeleri kontrol et.">Chrome Kontrol</button>
+    <section class="quick-prompts" aria-label="Hızlı Komutlar">
+      <button class="chip" data-prompt="Bugünkü takvim etkinliklerimi listele ve okunmamış son 3 maili özetle.">Takvim &amp; Mail</button>
+      <button class="chip" data-prompt="Workspace ve .agent-inbox içindeki dosyaları listele ve durum özeti ver.">Workspace Durumu</button>
+      <button class="chip" data-prompt="Açık olan Chrome tarayıcısındaki mevcut sekmeleri kontrol et.">Chrome Kontrol</button>
     </section>
 
     <main id="terminal" class="terminal" role="log" aria-live="polite">
-      <div class="log-line system">Antigravity Remote hazir. Baglanmak icin sag ustten AGENT_SECRET anahtarinizi girin.</div>
+      <div class="log-line system">Antigravity Remote hazır. Bağlanmak için sağ üstten AGENT_SECRET anahtarınızı girin.</div>
     </main>
 
     <section id="runningBar" class="running-bar hidden">
       <span class="pulse-dot"></span>
-      <span>Ajan calisiyor...</span>
+      <span>Ajan çalışıyor...</span>
       <div class="running-actions">
         <button id="approveBtn" class="btn-sm success">Onayla (y)</button>
         <button id="rejectBtn" class="btn-sm warn">Reddet (n)</button>
@@ -54,22 +54,22 @@
 
       <div class="upload-row">
         <label class="file-picker-btn">
-          <span>+ Belge / ZIP Ekle</span>
+          <span>+ Belge / ZIP</span>
           <input id="fileInput" type="file" multiple hidden />
         </label>
-        <select id="uploadTarget" class="target-select" aria-label="Yukleme Hedefi">
-          <option value="agent">Ajana Gonder (.agent-inbox)</option>
-          <option value="workspace">Workspace'e Yukle (~/workspace)</option>
+        <select id="uploadTarget" class="target-select" aria-label="Yükleme Hedefi">
+          <option value="agent">Ajana Gönder (.agent-inbox)</option>
+          <option value="workspace">Workspace'e Yükle (~/workspace)</option>
         </select>
-        <select id="modelSelect" class="target-select" aria-label="Model Secimi">
-          <option value="">Model: Varsayilan</option>
+        <select id="modelSelect" class="target-select" aria-label="Model Seçimi">
+          <option value="">Model: Varsayılan</option>
         </select>
         <div class="conv-wrap">
-          <select id="conversationSelect" class="target-select" aria-label="Sohbet Secimi">
+          <select id="conversationSelect" class="target-select" aria-label="Sohbet Seçimi">
             <option value="">Sohbet: Yeni</option>
             <option value="__continue__">Son Sohbete Devam Et</option>
           </select>
-          <button id="refreshConvBtn" type="button" class="mini-icon-btn" title="Sohbetleri Yenile">↻</button>
+          <button id="refreshConvBtn" type="button" class="mini-icon-btn" title="Sohbetleri Yenile" aria-label="Sohbetleri Yenile">↻</button>
         </div>
         <span id="uploadStatus" class="upload-status"></span>
       </div>
@@ -78,7 +78,7 @@
         <textarea
           id="promptInput"
           rows="2"
-          placeholder="Antigravity'ye komut yazin veya mikrofonla konusun..."
+          placeholder="Antigravity'ye komut yazın veya mikrofonla konuşun..."
           autocomplete="off"
         ></textarea>
         <button id="micBtn" type="button" class="mic-btn" title="Sesli Komut" aria-label="Sesli Komut">
@@ -86,7 +86,7 @@
             <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/>
           </svg>
         </button>
-        <button id="sendBtn" type="submit" class="send-btn">Gonder</button>
+        <button id="sendBtn" type="submit" class="send-btn">Gönder</button>
       </form>
     </footer>
   </div>
@@ -95,14 +95,14 @@
   <div id="chatsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="chatsTitle">
     <div class="modal-card modal-wide">
       <div class="modal-header-row">
-        <h2 id="chatsTitle">Sohbet Gecmisi</h2>
+        <h2 id="chatsTitle">Sohbet Geçmişi</h2>
         <div class="file-actions">
           <button id="newChatBtn" type="button" class="btn-sm success">+ Yeni</button>
           <button id="cleanChatsBtn" type="button" class="btn-sm danger" title="En yeni 5 sohbeti tutup eskileri sil">Temizle (Son 5)</button>
           <button id="refreshChatsModalBtn" type="button" class="btn-secondary">Yenile</button>
         </div>
       </div>
-      <div id="chatsList" class="files-list">Yukleniyor...</div>
+      <div id="chatsList" class="files-list">Yükleniyor...</div>
       <div class="modal-actions">
         <button id="closeChatsBtn" type="button" class="btn-primary">Kapat</button>
       </div>
@@ -113,10 +113,10 @@
   <div id="filesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="filesTitle">
     <div class="modal-card modal-wide">
       <div class="modal-header-row">
-        <h2 id="filesTitle">Workspace Dosyalari</h2>
+        <h2 id="filesTitle">Workspace Dosyaları</h2>
         <button id="refreshFilesBtn" type="button" class="btn-secondary">Yenile</button>
       </div>
-      <div id="filesList" class="files-list">Yukleniyor...</div>
+      <div id="filesList" class="files-list">Yükleniyor...</div>
       <div class="modal-actions">
         <button id="closeFilesBtn" type="button" class="btn-primary">Kapat</button>
       </div>
@@ -126,24 +126,24 @@
   <!-- Ayarlar Modal -->
   <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-card">
-      <h2 id="settingsTitle">Baglanti Ayarlari</h2>
+      <h2 id="settingsTitle">Bağlantı Ayarları</h2>
       <p class="modal-desc">
-        <code>AGENT_SECRET</code> anahtariniz yalnizca bu cihazdaki <code>localStorage</code> alaninda saklanir.
+        <code>AGENT_SECRET</code> anahtarınız yalnızca bu cihazdaki <code>localStorage</code> alanında saklanır.
       </p>
 
       <label class="field">
-        <span>Sunucu Adresi (Bos birakilirsa mevcut adres)</span>
-        <input id="serverUrlInput" type="url" placeholder="https://agent.alanadiniz.com" />
+        <span>Sunucu Adresi (Boş bırakılırsa mevcut adres)</span>
+        <input id="serverUrlInput" type="url" placeholder="https://agent.datolix.com" />
       </label>
 
       <label class="field">
-        <span>Erisim Anahtari (AGENT_SECRET)</span>
+        <span>Erişim Anahtarı (AGENT_SECRET)</span>
         <input id="secretInput" type="password" placeholder="En az 32 karakterli gizli anahtar" />
       </label>
 
       <div class="modal-actions">
-        <button id="closeSettingsBtn" type="button" class="btn-secondary">Vazgec</button>
-        <button id="saveSettingsBtn" type="button" class="btn-primary">Kaydet ve Baglan</button>
+        <button id="closeSettingsBtn" type="button" class="btn-secondary">Vazgeç</button>
+        <button id="saveSettingsBtn" type="button" class="btn-primary">Kaydet ve Bağlan</button>
       </div>
     </div>
   </div>
