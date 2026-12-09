@@ -18,6 +18,12 @@ const els = {
   promptInput: document.getElementById('promptInput'),
   micBtn: document.getElementById('micBtn'),
   sendBtn: document.getElementById('sendBtn'),
+  chatsBtn: document.getElementById('chatsBtn'),
+  chatsModal: document.getElementById('chatsModal'),
+  chatsList: document.getElementById('chatsList'),
+  newChatBtn: document.getElementById('newChatBtn'),
+  refreshChatsModalBtn: document.getElementById('refreshChatsModalBtn'),
+  closeChatsBtn: document.getElementById('closeChatsBtn'),
   filesBtn: document.getElementById('filesBtn'),
   filesModal: document.getElementById('filesModal'),
   filesList: document.getElementById('filesList'),
@@ -208,28 +214,127 @@ if (els.modelSelect) {
 
 async function loadConversations() {
   const secret = getSecret();
-  if (!secret || !els.conversationSelect) return;
+  if (!secret) return [];
   try {
     const res = await fetch(`${getBaseUrl()}/conversations`, {
       headers: { Authorization: `Bearer ${secret}` }
     });
-    if (!res.ok) return;
+    if (!res.ok) return [];
     const data = await res.json();
-    const savedConv = localStorage.getItem(STORAGE_CONV_KEY) || '';
-    els.conversationSelect.innerHTML =
-      '<option value="">Sohbet: Yeni</option><option value="__continue__">Son Sohbete Devam Et</option>';
-    (data.conversations || []).forEach((c) => {
-      const opt = document.createElement('option');
-      opt.value = c.id;
-      opt.textContent = c.label.length > 48 ? `${c.label.slice(0, 45)}...` : c.label;
-      els.conversationSelect.appendChild(opt);
-    });
-    if (savedConv) {
-      els.conversationSelect.value = savedConv;
+    const list = data.conversations || [];
+    if (els.conversationSelect) {
+      const savedConv = localStorage.getItem(STORAGE_CONV_KEY) || '';
+      els.conversationSelect.innerHTML =
+        '<option value="">Sohbet: Yeni</option><option value="__continue__">Son Sohbete Devam Et</option>';
+      list.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        const title = c.title || c.label || c.id;
+        opt.textContent = title.length > 44 ? `${title.slice(0, 41)}...` : title;
+        els.conversationSelect.appendChild(opt);
+      });
+      if (savedConv) {
+        els.conversationSelect.value = savedConv;
+      }
     }
+    return list;
   } catch {
-    // Sessizce mevcut secimde kal
+    return [];
   }
+}
+
+function selectConversation(id, label) {
+  if (els.conversationSelect) {
+    els.conversationSelect.value = id;
+  }
+  if (id) localStorage.setItem(STORAGE_CONV_KEY, id);
+  else localStorage.removeItem(STORAGE_CONV_KEY);
+  appendLog(`[Aktif Sohbet: ${label}]`, 'system');
+}
+
+async function renderChatsModal() {
+  if (!getSecret()) {
+    els.chatsList.textContent = 'Once Ayarlar bolumunden AGENT_SECRET girin.';
+    return;
+  }
+  els.chatsList.textContent = 'Yukleniyor...';
+  const list = await loadConversations();
+  els.chatsList.innerHTML = '';
+
+  const activeId = localStorage.getItem(STORAGE_CONV_KEY) || '';
+
+  const continueRow = document.createElement('div');
+  continueRow.className = 'file-item';
+  continueRow.innerHTML =
+    '<div class="file-meta"><div class="file-name">Son Sohbete Devam Et (--continue)</div><div class="file-size">En son kaldiginiz yerden devam eder</div></div>';
+  const contBtn = document.createElement('button');
+  contBtn.type = 'button';
+  contBtn.className = 'btn-sm warn';
+  contBtn.textContent = activeId === '__continue__' ? 'Secili' : 'Sec';
+  contBtn.addEventListener('click', () => {
+    selectConversation('__continue__', 'Son Sohbete Devam Et');
+    els.chatsModal.classList.add('hidden');
+  });
+  continueRow.appendChild(contBtn);
+  els.chatsList.appendChild(continueRow);
+
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'file-size';
+    empty.textContent = 'Kayitli sohbet bulunamadi.';
+    els.chatsList.appendChild(empty);
+    return;
+  }
+
+  list.forEach((c) => {
+    const row = document.createElement('div');
+    row.className = 'file-item';
+
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'file-name';
+    titleEl.textContent = c.title || c.id;
+    const subEl = document.createElement('div');
+    subEl.className = 'file-size';
+    subEl.textContent = [c.modified, c.size].filter(Boolean).join(' • ') || c.id;
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = activeId === c.id ? 'btn-sm warn' : 'btn-sm success';
+    btn.textContent = activeId === c.id ? 'Secili' : 'Devam Et';
+    btn.addEventListener('click', () => {
+      selectConversation(c.id, c.title || c.id);
+      els.chatsModal.classList.add('hidden');
+    });
+
+    row.appendChild(meta);
+    row.appendChild(btn);
+    els.chatsList.appendChild(row);
+  });
+}
+
+if (els.chatsBtn) {
+  els.chatsBtn.addEventListener('click', () => {
+    els.chatsModal.classList.remove('hidden');
+    renderChatsModal();
+  });
+}
+if (els.newChatBtn) {
+  els.newChatBtn.addEventListener('click', () => {
+    selectConversation('', 'Yeni Sohbet');
+    els.chatsModal.classList.add('hidden');
+  });
+}
+if (els.refreshChatsModalBtn) {
+  els.refreshChatsModalBtn.addEventListener('click', renderChatsModal);
+}
+if (els.closeChatsBtn) {
+  els.closeChatsBtn.addEventListener('click', () => {
+    els.chatsModal.classList.add('hidden');
+  });
 }
 
 if (els.conversationSelect) {

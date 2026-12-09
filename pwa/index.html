@@ -22,6 +22,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="chatsBtn" class="icon-btn" title="Sohbet Gecmisi" aria-label="Sohbetler">Sohbetler</button>
         <button id="filesBtn" class="icon-btn" title="Workspace Dosyalari" aria-label="Dosyalar">Dosyalar</button>
         <button id="clearBtn" class="icon-btn" title="Terminali Temizle" aria-label="Temizle">Temizle</button>
         <button id="settingsBtn" class="icon-btn primary-outline" title="Ayarlar" aria-label="Ayarlar">Ayarlar</button>
@@ -88,6 +89,23 @@
         <button id="sendBtn" type="submit" class="send-btn">Gonder</button>
       </form>
     </footer>
+  </div>
+
+  <!-- Sohbetler Modal -->
+  <div id="chatsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="chatsTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header-row">
+        <h2 id="chatsTitle">Sohbet Gecmisi</h2>
+        <div class="file-actions">
+          <button id="newChatBtn" type="button" class="btn-sm success">+ Yeni Sohbet</button>
+          <button id="refreshChatsModalBtn" type="button" class="btn-secondary">Yenile</button>
+        </div>
+      </div>
+      <div id="chatsList" class="files-list">Yukleniyor...</div>
+      <div class="modal-actions">
+        <button id="closeChatsBtn" type="button" class="btn-primary">Kapat</button>
+      </div>
+    </div>
   </div>
 
   <!-- Dosyalar Modal -->

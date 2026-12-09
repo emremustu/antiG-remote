@@ -10,7 +10,7 @@ import {
   sanitizeFilename,
   timingSafeTokenEqual
 } from '../lib/security.js';
-import { createBridgeServer } from '../server.js';
+import { createBridgeServer, parseConversationsOutput } from '../server.js';
 
 const TEST_SECRET = 'a'.repeat(40);
 
@@ -57,6 +57,23 @@ test('safeExtractZip extracts valid archive and blocks Zip Slip', () => {
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('parseConversationsOutput parses agy conversations list table', () => {
+  const sample = [
+    'Saved conversations: 2 (total 2.7 MB)',
+    '',
+    'ID                                    SIZE      MODIFIED          STATUS  TITLE',
+    '4e5ee0db-ea9f-4c1b-88bd-31d3a570edc9  1.7 MB    2026-12-08 23:59  idle    tarayicidan staj arama',
+    '931be979-2a23-4aed-85c9-f858c225cdd1  992.0 KB  2026-12-08 22:16  idle    Google Takvim Ders Etkinligi'
+  ].join('\n');
+
+  const parsed = parseConversationsOutput(sample);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].id, '4e5ee0db-ea9f-4c1b-88bd-31d3a570edc9');
+  assert.equal(parsed[0].title, 'tarayicidan staj arama');
+  assert.equal(parsed[0].modified, '2026-12-08 23:59');
+  assert.equal(parsed[1].title, 'Google Takvim Ders Etkinligi');
 });
 
 test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => {

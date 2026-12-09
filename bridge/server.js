@@ -20,21 +20,44 @@ const execFileAsync = promisify(execFile);
 const MODEL_NAME_REGEX = /^[a-zA-Z0-9._:/-]{1,100}$/;
 const CONVERSATION_ID_REGEX = /^[a-zA-Z0-9._:-]{1,128}$/;
 
-function parseConversationsOutput(rawOutput) {
+export function parseConversationsOutput(rawOutput) {
   const clean = String(rawOutput || '').replace(/\x1b\[[0-9;]*m/g, '');
   const conversations = [];
   const seen = new Set();
 
   for (const rawLine of clean.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (!line || /^[-=─│┌┐└┘]+$/.test(line)) continue;
-    const firstToken = line.split(/\s+/)[0];
-    if (!firstToken || /^(id|conversation|conversations:?|no|total)$/i.test(firstToken)) continue;
-    if (!CONVERSATION_ID_REGEX.test(firstToken) || seen.has(firstToken)) continue;
-    seen.add(firstToken);
-    conversations.push({ id: firstToken, label: line });
+    if (!line) continue;
+
+    const tableMatch = line.match(
+      /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s+([\d.]+\s*(?:B|KB|MB|GB))\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s+(\S+)\s+(.+)$/i
+    );
+    if (tableMatch) {
+      const [, id, size, modified, status, title] = tableMatch;
+      if (!seen.has(id)) {
+        seen.add(id);
+        conversations.push({
+          id,
+          size: size.trim(),
+          modified: modified.trim(),
+          status: status.trim(),
+          title: title.trim(),
+          label: `${title.trim()} (${modified.trim()})`
+        });
+      }
+      continue;
+    }
+
+    const uuidOnly = line.match(/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*(.*)$/i);
+    if (uuidOnly && !seen.has(uuidOnly[1])) {
+      const id = uuidOnly[1];
+      const title = (uuidOnly[2] || id).trim();
+      seen.add(id);
+      conversations.push({ id, title, label: title });
+    }
   }
-  return conversations;
+
+  return conversations.sort((a, b) => (b.modified || '').localeCompare(a.modified || ''));
 }
 
 function parseModelsOutput(rawOutput) {
