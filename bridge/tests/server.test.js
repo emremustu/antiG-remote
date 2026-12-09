@@ -82,6 +82,12 @@ test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => 
     const unauthModelsRes = await app.inject({ method: 'GET', url: '/models' });
     assert.equal(unauthModelsRes.statusCode, 401);
 
+    const unauthConvRes = await app.inject({ method: 'GET', url: '/conversations' });
+    assert.equal(unauthConvRes.statusCode, 401);
+
+    const unauthDlRes = await app.inject({ method: 'GET', url: '/download?path=test.txt' });
+    assert.equal(unauthDlRes.statusCode, 401);
+
     const filesRes = await app.inject({
       method: 'GET',
       url: '/files',
@@ -122,6 +128,23 @@ test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => 
     assert.equal(body.files.length, 1);
     assert.equal(body.files[0].target, 'agent');
     assert.match(body.files[0].relativePath, /^\.agent-inbox\/\d+_notlar\.txt$/);
+
+    // Download uploaded file securely
+    const dlRes = await app.inject({
+      method: 'GET',
+      url: `/download?path=${encodeURIComponent(body.files[0].relativePath)}`,
+      headers: { authorization: `Bearer ${TEST_SECRET}` }
+    });
+    assert.equal(dlRes.statusCode, 200);
+    assert.equal(dlRes.body, 'ornek icerik');
+
+    // Block path traversal on download
+    const evilDlRes = await app.inject({
+      method: 'GET',
+      url: '/download?path=../../etc/passwd',
+      headers: { authorization: `Bearer ${TEST_SECRET}` }
+    });
+    assert.equal(evilDlRes.statusCode, 403);
   } finally {
     await app.close();
     fs.rmSync(tmpWorkspace, { recursive: true, force: true });

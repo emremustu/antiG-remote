@@ -1,6 +1,7 @@
 const STORAGE_SECRET_KEY = 'agy_remote_secret';
 const STORAGE_URL_KEY = 'agy_remote_url';
 const STORAGE_MODEL_KEY = 'agy_remote_model';
+const STORAGE_CONV_KEY = 'agy_remote_conv';
 
 const els = {
   statusBadge: document.getElementById('statusBadge'),
@@ -10,11 +11,18 @@ const els = {
   fileInput: document.getElementById('fileInput'),
   uploadTarget: document.getElementById('uploadTarget'),
   modelSelect: document.getElementById('modelSelect'),
+  conversationSelect: document.getElementById('conversationSelect'),
+  refreshConvBtn: document.getElementById('refreshConvBtn'),
   uploadStatus: document.getElementById('uploadStatus'),
   promptForm: document.getElementById('promptForm'),
   promptInput: document.getElementById('promptInput'),
   micBtn: document.getElementById('micBtn'),
   sendBtn: document.getElementById('sendBtn'),
+  filesBtn: document.getElementById('filesBtn'),
+  filesModal: document.getElementById('filesModal'),
+  filesList: document.getElementById('filesList'),
+  refreshFilesBtn: document.getElementById('refreshFilesBtn'),
+  closeFilesBtn: document.getElementById('closeFilesBtn'),
   clearBtn: document.getElementById('clearBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
   settingsModal: document.getElementById('settingsModal'),
@@ -131,6 +139,7 @@ function connectWebSocket() {
         setStatus('online', 'Bagli');
         appendLog('Sunucu baglantisi ve kimlik dogrulamasi basarili.', 'system');
         loadAvailableModels();
+        loadConversations();
       } else if (msg.type === 'start') {
         currentStreamEl = null;
         setRunning(true);
@@ -141,6 +150,7 @@ function connectWebSocket() {
       } else if (msg.type === 'done') {
         setRunning(false);
         appendLog(`[Tamamlandi - Cikis kodu: ${msg.code}]`, 'done');
+        loadConversations();
       }
     } catch {
       appendLog(event.data, 'log');
@@ -193,6 +203,167 @@ if (els.modelSelect) {
     const val = els.modelSelect.value;
     if (val) localStorage.setItem(STORAGE_MODEL_KEY, val);
     else localStorage.removeItem(STORAGE_MODEL_KEY);
+  });
+}
+
+async function loadConversations() {
+  const secret = getSecret();
+  if (!secret || !els.conversationSelect) return;
+  try {
+    const res = await fetch(`${getBaseUrl()}/conversations`, {
+      headers: { Authorization: `Bearer ${secret}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const savedConv = localStorage.getItem(STORAGE_CONV_KEY) || '';
+    els.conversationSelect.innerHTML =
+      '<option value="">Sohbet: Yeni</option><option value="__continue__">Son Sohbete Devam Et</option>';
+    (data.conversations || []).forEach((c) => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = c.label.length > 48 ? `${c.label.slice(0, 45)}...` : c.label;
+      els.conversationSelect.appendChild(opt);
+    });
+    if (savedConv) {
+      els.conversationSelect.value = savedConv;
+    }
+  } catch {
+    // Sessizce mevcut secimde kal
+  }
+}
+
+if (els.conversationSelect) {
+  els.conversationSelect.addEventListener('change', () => {
+    const val = els.conversationSelect.value;
+    if (val) localStorage.setItem(STORAGE_CONV_KEY, val);
+    else localStorage.removeItem(STORAGE_CONV_KEY);
+  });
+}
+
+if (els.refreshConvBtn) {
+  els.refreshConvBtn.addEventListener('click', loadConversations);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function downloadWorkspaceFile(relPath, fileName) {
+  const secret = getSecret();
+  if (!secret) return;
+  try {
+    const res = await fetch(`${getBaseUrl()}/download?path=${encodeURIComponent(relPath)}`, {
+      headers: { Authorization: `Bearer ${secret}` }
+    });
+    if (!res.ok) throw new Error('Indirme basarisiz');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'dosya';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    appendLog(`Dosya indirme hatasi: ${err.message}`, 'err');
+  }
+}
+
+async function loadWorkspaceFiles() {
+  const secret = getSecret();
+  if (!secret) {
+    els.filesList.textContent = 'Once Ayarlar bolumunden AGENT_SECRET girin.';
+    return;
+  }
+  els.filesList.textContent = 'Yukleniyor...';
+  try {
+    const res = await fetch(`${getBaseUrl()}/files`, {
+      headers: { Authorization: `Bearer ${secret}` }
+    });
+    if (!res.ok) throw new Error('Dosyalar alinamadi');
+    const data = await res.json();
+    els.filesList.innerHTML = '';
+
+    const renderSection = (title, items) => {
+      const h = document.createElement('div');
+      h.className = 'files-section-title';
+      h.textContent = title;
+      els.filesList.appendChild(h);
+
+      if (!items || items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'file-size';
+        empty.textContent = 'Dosya yok';
+        els.filesList.appendChild(empty);
+        return;
+      }
+
+      items.forEach((f) => {
+        const row = document.createElement('div');
+        row.className = 'file-item';
+
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'file-name';
+        nameEl.textContent = f.relativePath;
+        const sizeEl = document.createElement('div');
+        sizeEl.className = 'file-size';
+        sizeEl.textContent = formatBytes(f.size ?? 0);
+        meta.appendChild(nameEl);
+        meta.appendChild(sizeEl);
+
+        const actions = document.createElement('div');
+        actions.className = 'file-actions';
+
+        const attachBtn = document.createElement('button');
+        attachBtn.type = 'button';
+        attachBtn.className = 'btn-sm warn';
+        attachBtn.textContent = 'Ekle';
+        attachBtn.addEventListener('click', () => {
+          if (!attachedFiles.includes(f.relativePath)) {
+            attachedFiles.push(f.relativePath);
+            renderAttachments();
+          }
+          els.filesModal.classList.add('hidden');
+        });
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'btn-sm success';
+        dlBtn.textContent = 'Indir';
+        dlBtn.addEventListener('click', () => downloadWorkspaceFile(f.relativePath, f.name));
+
+        actions.appendChild(attachBtn);
+        actions.appendChild(dlBtn);
+        row.appendChild(meta);
+        row.appendChild(actions);
+        els.filesList.appendChild(row);
+      });
+    };
+
+    renderSection('Workspace (~/workspace)', data.workspace);
+    renderSection('Agent Gelen Kutusu (.agent-inbox)', data.inbox);
+  } catch (err) {
+    els.filesList.textContent = `Hata: ${err.message}`;
+  }
+}
+
+if (els.filesBtn) {
+  els.filesBtn.addEventListener('click', () => {
+    els.filesModal.classList.remove('hidden');
+    loadWorkspaceFiles();
+  });
+}
+if (els.refreshFilesBtn) {
+  els.refreshFilesBtn.addEventListener('click', loadWorkspaceFiles);
+}
+if (els.closeFilesBtn) {
+  els.closeFilesBtn.addEventListener('click', () => {
+    els.filesModal.classList.add('hidden');
   });
 }
 
@@ -255,8 +426,16 @@ els.promptForm.addEventListener('submit', (e) => {
   }
 
   const selectedModel = els.modelSelect ? els.modelSelect.value : '';
+  const selectedConv = els.conversationSelect ? els.conversationSelect.value : '';
   appendLog(`> ${prompt}${selectedModel ? ` [${selectedModel}]` : ''}`, 'user');
-  ws.send(JSON.stringify({ prompt, attachedFiles, model: selectedModel || undefined }));
+  ws.send(
+    JSON.stringify({
+      prompt,
+      attachedFiles,
+      model: selectedModel || undefined,
+      conversationId: selectedConv || undefined
+    })
+  );
   els.promptInput.value = '';
   attachedFiles = [];
   renderAttachments();

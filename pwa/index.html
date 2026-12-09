@@ -22,6 +22,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="filesBtn" class="icon-btn" title="Workspace Dosyalari" aria-label="Dosyalar">Dosyalar</button>
         <button id="clearBtn" class="icon-btn" title="Terminali Temizle" aria-label="Temizle">Temizle</button>
         <button id="settingsBtn" class="icon-btn primary-outline" title="Ayarlar" aria-label="Ayarlar">Ayarlar</button>
       </div>
@@ -62,6 +63,13 @@
         <select id="modelSelect" class="target-select" aria-label="Model Secimi">
           <option value="">Model: Varsayilan</option>
         </select>
+        <div class="conv-wrap">
+          <select id="conversationSelect" class="target-select" aria-label="Sohbet Secimi">
+            <option value="">Sohbet: Yeni</option>
+            <option value="__continue__">Son Sohbete Devam Et</option>
+          </select>
+          <button id="refreshConvBtn" type="button" class="mini-icon-btn" title="Sohbetleri Yenile">↻</button>
+        </div>
         <span id="uploadStatus" class="upload-status"></span>
       </div>
 
@@ -80,6 +88,20 @@
         <button id="sendBtn" type="submit" class="send-btn">Gonder</button>
       </form>
     </footer>
+  </div>
+
+  <!-- Dosyalar Modal -->
+  <div id="filesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="filesTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header-row">
+        <h2 id="filesTitle">Workspace Dosyalari</h2>
+        <button id="refreshFilesBtn" type="button" class="btn-secondary">Yenile</button>
+      </div>
+      <div id="filesList" class="files-list">Yukleniyor...</div>
+      <div class="modal-actions">
+        <button id="closeFilesBtn" type="button" class="btn-primary">Kapat</button>
+      </div>
+    </div>
   </div>
 
   <!-- Ayarlar Modal -->

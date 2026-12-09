@@ -18,6 +18,24 @@ import {
 
 const execFileAsync = promisify(execFile);
 const MODEL_NAME_REGEX = /^[a-zA-Z0-9._:/-]{1,100}$/;
+const CONVERSATION_ID_REGEX = /^[a-zA-Z0-9._:-]{1,128}$/;
+
+function parseConversationsOutput(rawOutput) {
+  const clean = String(rawOutput || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const conversations = [];
+  const seen = new Set();
+
+  for (const rawLine of clean.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^[-=─│┌┐└┘]+$/.test(line)) continue;
+    const firstToken = line.split(/\s+/)[0];
+    if (!firstToken || /^(id|conversation|conversations:?|no|total)$/i.test(firstToken)) continue;
+    if (!CONVERSATION_ID_REGEX.test(firstToken) || seen.has(firstToken)) continue;
+    seen.add(firstToken);
+    conversations.push({ id: firstToken, label: line });
+  }
+  return conversations;
+}
 
 function parseModelsOutput(rawOutput) {
   const clean = String(rawOutput || '').replace(/\x1b\[[0-9;]*m/g, '');
@@ -102,28 +120,80 @@ export async function createBridgeServer(customConfig = {}) {
     }
   });
 
-  // List recent files in .agent-inbox or workspace root
+  // List saved conversations from `agy conversations list`
+  app.get('/conversations', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+    try {
+      const { stdout } = await execFileAsync(AGY_CMD, ['conversations', 'list'], {
+        cwd: WORKSPACE_DIR,
+        timeout: 10000
+      });
+      return { conversations: parseConversationsOutput(stdout) };
+    } catch (err) {
+      return { conversations: [], error: err.message };
+    }
+  });
+
+  // List files in workspace and .agent-inbox (recursive up to depth 3)
   app.get('/files', async (req, reply) => {
     if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
       return reply.code(401).send({ error: 'Yetkisiz erisim' });
     }
 
-    const listDir = (dir, base) => {
-      if (!fs.existsSync(dir)) return [];
-      return fs.readdirSync(dir, { withFileTypes: true }).map((entry) => {
+    const collectFiles = (dir, depth = 0, acc = []) => {
+      if (depth > 3 || acc.length >= 200 || !fs.existsSync(dir)) return acc;
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (acc.length >= 200) break;
+        if (entry.name === 'node_modules' || entry.name === '.git') continue;
         const full = path.join(dir, entry.name);
-        return {
-          name: entry.name,
-          isDirectory: entry.isDirectory(),
-          relativePath: path.relative(base, full).replace(/\\/g, '/')
-        };
-      });
+        if (entry.isDirectory()) {
+          if (dir === WORKSPACE_DIR && entry.name === '.agent-inbox') continue;
+          collectFiles(full, depth + 1, acc);
+        } else if (entry.isFile()) {
+          const stat = fs.statSync(full);
+          acc.push({
+            name: entry.name,
+            relativePath: path.relative(WORKSPACE_DIR, full).replace(/\\/g, '/'),
+            size: stat.size,
+            mtimeMs: stat.mtimeMs
+          });
+        }
+      }
+      return acc;
     };
 
     return {
-      workspace: listDir(WORKSPACE_DIR, WORKSPACE_DIR).filter((e) => e.name !== '.agent-inbox'),
-      inbox: listDir(INBOX_DIR, WORKSPACE_DIR)
+      workspace: collectFiles(WORKSPACE_DIR).sort((a, b) => b.mtimeMs - a.mtimeMs),
+      inbox: collectFiles(INBOX_DIR).sort((a, b) => b.mtimeMs - a.mtimeMs)
     };
+  });
+
+  // Securely download a file from workspace or .agent-inbox
+  app.get('/download', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+
+    const rel = typeof req.query?.path === 'string' ? req.query.path.trim() : '';
+    if (!rel) {
+      return reply.code(400).send({ error: 'Dosya yolu gerekli.' });
+    }
+
+    const fullPath = path.resolve(WORKSPACE_DIR, rel);
+    if (!isInsideDir(WORKSPACE_DIR, fullPath) || fullPath === WORKSPACE_DIR) {
+      return reply.code(403).send({ error: 'Gecersiz dosya yolu.' });
+    }
+    if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+      return reply.code(404).send({ error: 'Dosya bulunamadi.' });
+    }
+
+    const safeDownloadName = path.basename(fullPath).replace(/["\r\n]/g, '_');
+    reply.header('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+    reply.type('application/octet-stream');
+    return reply.send(fs.createReadStream(fullPath));
   });
 
   // Upload endpoint for documents & ZIP archives
@@ -257,7 +327,17 @@ export async function createBridgeServer(customConfig = {}) {
             ? msg.model.trim()
             : '';
 
-        const agyArgs = selectedModel ? ['--model', selectedModel, '-p', finalPrompt] : ['-p', finalPrompt];
+        const convId = typeof msg.conversationId === 'string' ? msg.conversationId.trim() : '';
+        const agyArgs = [];
+        if (selectedModel) {
+          agyArgs.push('--model', selectedModel);
+        }
+        if (convId === '__continue__') {
+          agyArgs.push('--continue');
+        } else if (convId && CONVERSATION_ID_REGEX.test(convId)) {
+          agyArgs.push('--conversation', convId);
+        }
+        agyArgs.push('-p', finalPrompt);
 
         sendJson({ type: 'start', prompt: promptText, model: selectedModel || undefined });
 
