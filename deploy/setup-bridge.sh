@@ -44,10 +44,11 @@ else
   echo "Mevcut /home/agentuser/bridge/.env korundu."
 fi
 
-echo "[4/4] systemd servisi kuruluyor..."
+echo "[4/4] systemd servisi kuruluyor ve yeniden baslatiliyor..."
 cp "$SCRIPT_DIR/systemd/antigravity-bridge.service" /etc/systemd/system/antigravity-bridge.service
 systemctl daemon-reload
-systemctl enable --now antigravity-bridge
+systemctl enable antigravity-bridge
+systemctl restart antigravity-bridge
 
 echo ""
 echo "Kurulum tamamlandi! Durum kontrolu: sudo systemctl status antigravity-bridge"
