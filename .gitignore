@@ -1,5 +1,6 @@
 node_modules/
 bridge/.env
+bridge/history/
 *.tar.gz
 .DS_Store
 Thumbs.db

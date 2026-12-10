@@ -123,6 +123,23 @@ test('Bridge HTTP endpoints: health, static PWA, auth, and upload', async () => 
     });
     assert.equal(badCleanRes.statusCode, 400);
 
+    const unauthMsgRes = await app.inject({
+      method: 'GET',
+      url: '/conversations/4e5ee0db-ea9f-4c1b-88bd-31d3a570edc9/messages'
+    });
+    assert.equal(unauthMsgRes.statusCode, 401);
+
+    const msgRes = await app.inject({
+      method: 'GET',
+      url: '/conversations/4e5ee0db-ea9f-4c1b-88bd-31d3a570edc9/messages',
+      headers: { authorization: `Bearer ${TEST_SECRET}` }
+    });
+    assert.equal(msgRes.statusCode, 200);
+    assert.deepEqual(msgRes.json(), {
+      id: '4e5ee0db-ea9f-4c1b-88bd-31d3a570edc9',
+      messages: []
+    });
+
     const unauthDlRes = await app.inject({ method: 'GET', url: '/download?path=test.txt' });
     assert.equal(unauthDlRes.statusCode, 401);
 

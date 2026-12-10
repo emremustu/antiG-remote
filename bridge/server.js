@@ -88,6 +88,7 @@ export async function createBridgeServer(customConfig = {}) {
     customConfig.workspaceDir ?? process.env.WORKSPACE_DIR ?? '/home/agentuser/workspace'
   );
   const INBOX_DIR = path.join(WORKSPACE_DIR, '.agent-inbox');
+  const HISTORY_DIR = customConfig.historyDir ?? path.join(__dirname, 'history');
   const AGY_CMD = customConfig.agyCmd ?? process.env.AGY_CMD ?? 'agy';
   const DISPLAY_ENV = customConfig.display ?? process.env.DISPLAY ?? ':99';
   const ALLOWED_ORIGINS = (customConfig.allowedOrigins ?? process.env.ALLOWED_ORIGINS ?? '')
@@ -100,6 +101,43 @@ export async function createBridgeServer(customConfig = {}) {
   }
 
   fs.mkdirSync(INBOX_DIR, { recursive: true });
+  fs.mkdirSync(HISTORY_DIR, { recursive: true });
+
+  const clients = new Set();
+  let currentJob = null;
+
+  const broadcast = (payload) => {
+    const raw = JSON.stringify(payload);
+    for (const client of clients) {
+      if (client.readyState === 1) {
+        client.send(raw);
+      }
+    }
+  };
+
+  const getHistoryFile = (convId) => {
+    if (!convId || !CONVERSATION_ID_REGEX.test(convId) || convId.startsWith('-')) return null;
+    const p = path.resolve(HISTORY_DIR, `${convId}.json`);
+    return isInsideDir(HISTORY_DIR, p) ? p : null;
+  };
+
+  const readConversationHistory = (convId) => {
+    const file = getHistoryFile(convId);
+    if (!file || !fs.existsSync(file)) return [];
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return [];
+    }
+  };
+
+  const appendConversationHistory = (convId, entries) => {
+    const file = getHistoryFile(convId);
+    if (!file) return;
+    const existing = readConversationHistory(convId);
+    const updated = [...existing, ...entries].slice(-200);
+    fs.writeFileSync(file, JSON.stringify(updated, null, 2));
+  };
 
   const app = Fastify({ logger: customConfig.logger ?? true });
 
@@ -159,6 +197,18 @@ export async function createBridgeServer(customConfig = {}) {
     }
   });
 
+  // Get saved message history for a conversation
+  app.get('/conversations/:id/messages', async (req, reply) => {
+    if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
+      return reply.code(401).send({ error: 'Yetkisiz erisim' });
+    }
+    const id = typeof req.params?.id === 'string' ? req.params.id.trim() : '';
+    if (!id || !CONVERSATION_ID_REGEX.test(id) || id.startsWith('-')) {
+      return reply.code(400).send({ error: 'Gecersiz sohbet kimligi.' });
+    }
+    return { id, messages: readConversationHistory(id) };
+  });
+
   // Delete a specific conversation via `agy conversations clean --yes <id>`
   app.delete('/conversations/:id', async (req, reply) => {
     if (!isAuthorizedHeader(req.headers['authorization'], API_SECRET)) {
@@ -173,6 +223,8 @@ export async function createBridgeServer(customConfig = {}) {
         cwd: WORKSPACE_DIR,
         timeout: 10000
       });
+      const histFile = getHistoryFile(id);
+      if (histFile && fs.existsSync(histFile)) fs.unlinkSync(histFile);
       return { status: 'ok', id, output: stdout.trim() };
     } catch (err) {
       return reply.code(500).send({ error: err.message });
@@ -290,12 +342,24 @@ export async function createBridgeServer(customConfig = {}) {
   app.get('/ws', { websocket: true }, (socket, req) => {
     // Support both header-based auth (CLI/native clients) and first-message auth (browser PWA)
     let authenticated = isAuthorizedHeader(req.headers['authorization'], API_SECRET);
-    let activeProc = null;
 
     const sendJson = (payload) => {
       if (socket.readyState === 1) {
         socket.send(JSON.stringify(payload));
       }
+    };
+
+    const sendSyncState = () => {
+      if (!currentJob) return;
+      sendJson({
+        type: 'sync',
+        jobId: currentJob.id,
+        running: currentJob.running,
+        prompt: currentJob.prompt,
+        model: currentJob.model,
+        chunks: currentJob.chunks,
+        code: currentJob.code
+      });
     };
 
     const pingInterval = setInterval(() => {
@@ -305,7 +369,9 @@ export async function createBridgeServer(customConfig = {}) {
     }, 25000);
 
     if (authenticated) {
+      clients.add(socket);
       sendJson({ type: 'auth_ok' });
+      sendSyncState();
     }
 
     // Require auth within 10 seconds if not already authenticated via header
@@ -321,12 +387,11 @@ export async function createBridgeServer(customConfig = {}) {
     socket.on('close', () => {
       clearInterval(pingInterval);
       if (authTimer) clearTimeout(authTimer);
-      if (activeProc && !activeProc.killed) {
-        activeProc.kill('SIGTERM');
-      }
+      clients.delete(socket);
+      // Ekran kilitlense bile arka plandaki ajan surecini oldurme; sadece kullanici iptal ederse durdur.
     });
 
-    socket.on('message', (raw) => {
+    socket.on('message', async (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
 
@@ -335,7 +400,9 @@ export async function createBridgeServer(customConfig = {}) {
           if (msg.type === 'auth' && timingSafeTokenEqual(msg.token, API_SECRET)) {
             authenticated = true;
             if (authTimer) clearTimeout(authTimer);
+            clients.add(socket);
             sendJson({ type: 'auth_ok' });
+            sendSyncState();
           } else {
             sendJson({ type: 'err', data: 'Gecersiz veya eksik erisim anahtari.' });
             socket.close(1008, 'Yetkisiz erisim');
@@ -345,19 +412,21 @@ export async function createBridgeServer(customConfig = {}) {
 
         // 2. Handle interactive stdin forwarding (e.g. y/n approvals)
         if (msg.type === 'stdin') {
-          if (activeProc && !activeProc.killed && activeProc.stdin.writable) {
-            activeProc.stdin.write(String(msg.data ?? ''));
+          if (currentJob?.running && currentJob.proc && !currentJob.proc.killed && currentJob.proc.stdin.writable) {
+            currentJob.proc.stdin.write(String(msg.data ?? ''));
           } else {
             sendJson({ type: 'err', data: 'Aktif bir ajan sureci yok.' });
           }
           return;
         }
 
-        // 3. Handle process cancellation
+        // 3. Handle explicit process cancellation
         if (msg.type === 'cancel') {
-          if (activeProc && !activeProc.killed) {
-            activeProc.kill('SIGTERM');
-            sendJson({ type: 'log', data: '\n[Islem kullanici tarafindan durduruldu]\n' });
+          if (currentJob?.running && currentJob.proc && !currentJob.proc.killed) {
+            currentJob.proc.kill('SIGTERM');
+            const notice = '\n[Islem kullanici tarafindan durduruldu]\n';
+            currentJob.chunks.push({ type: 'log', data: notice });
+            broadcast({ type: 'log', jobId: currentJob.id, data: notice });
           }
           return;
         }
@@ -366,7 +435,7 @@ export async function createBridgeServer(customConfig = {}) {
         const promptText = typeof msg.prompt === 'string' ? msg.prompt.trim() : '';
         if (!promptText) return;
 
-        if (activeProc && !activeProc.killed) {
+        if (currentJob?.running) {
           sendJson({
             type: 'err',
             data: 'Su anda calisan bir gorev var. Bitmesini bekleyin veya durdurun.'
@@ -403,32 +472,92 @@ export async function createBridgeServer(customConfig = {}) {
         }
         agyArgs.push('-p', finalPrompt);
 
-        sendJson({ type: 'start', prompt: promptText, model: selectedModel || undefined });
+        const jobId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        const job = {
+          id: jobId,
+          prompt: promptText,
+          model: selectedModel || undefined,
+          conversationId: convId,
+          running: true,
+          proc: null,
+          chunks: [],
+          code: null
+        };
+        currentJob = job;
+
+        broadcast({
+          type: 'start',
+          jobId,
+          prompt: promptText,
+          model: job.model
+        });
 
         const proc = spawn(AGY_CMD, agyArgs, {
           cwd: WORKSPACE_DIR,
           env: { ...process.env, DISPLAY: DISPLAY_ENV }
         });
 
-        activeProc = proc;
+        job.proc = proc;
 
         proc.stdout.on('data', (data) => {
-          sendJson({ type: 'log', data: data.toString() });
+          const text = data.toString();
+          job.chunks.push({ type: 'log', data: text });
+          broadcast({ type: 'log', jobId, data: text });
         });
 
         proc.stderr.on('data', (data) => {
-          sendJson({ type: 'err', data: data.toString() });
+          const text = data.toString();
+          job.chunks.push({ type: 'err', data: text });
+          broadcast({ type: 'err', jobId, data: text });
         });
 
+        const finalizeJob = async (code) => {
+          if (!job.running) return;
+          job.running = false;
+          job.code = code ?? 0;
+          job.proc = null;
+
+          // Mesaj gecmisini sohbete kaydet
+          let targetConvId = convId && convId !== '__continue__' ? convId : '';
+          if (!targetConvId) {
+            try {
+              const { stdout } = await execFileAsync(AGY_CMD, ['conversations', 'list'], {
+                cwd: WORKSPACE_DIR,
+                timeout: 5000
+              });
+              const parsed = parseConversationsOutput(stdout);
+              if (parsed.length > 0) targetConvId = parsed[0].id;
+            } catch {
+              // Gecmis eslestirme basarisizsa sessizce gec
+            }
+          }
+          if (targetConvId) {
+            const assistantText = job.chunks
+              .filter((c) => c.type === 'log')
+              .map((c) => c.data)
+              .join('');
+            const errText = job.chunks
+              .filter((c) => c.type === 'err')
+              .map((c) => c.data)
+              .join('');
+            const entries = [{ role: 'user', text: promptText, ts: Date.now() }];
+            if (assistantText) entries.push({ role: 'assistant', text: assistantText, ts: Date.now() });
+            if (errText) entries.push({ role: 'err', text: errText, ts: Date.now() });
+            appendConversationHistory(targetConvId, entries);
+          }
+
+          broadcast({ type: 'done', jobId, code: job.code, conversationId: targetConvId || undefined });
+        };
+
         proc.on('error', (err) => {
-          activeProc = null;
-          sendJson({ type: 'err', data: `Ajan baslatilamadi: ${err.message}` });
-          sendJson({ type: 'done', code: 1 });
+          const text = `Ajan baslatilamadi: ${err.message}`;
+          job.chunks.push({ type: 'err', data: text });
+          broadcast({ type: 'err', jobId, data: text });
+          finalizeJob(1);
         });
 
         proc.on('close', (code) => {
-          activeProc = null;
-          sendJson({ type: 'done', code: code ?? 0 });
+          finalizeJob(code ?? 0);
         });
       } catch (err) {
         sendJson({ type: 'err', data: `Gecersiz mesaj: ${err.message}` });

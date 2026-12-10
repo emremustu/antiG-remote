@@ -47,6 +47,7 @@ let isAuthed = false;
 let attachedFiles = [];
 let reconnectTimer = null;
 let currentStreamEl = null;
+const jobEls = new Map();
 
 function getBaseUrl() {
   const saved = (localStorage.getItem(STORAGE_URL_KEY) || '').trim();
@@ -147,16 +148,41 @@ function connectWebSocket() {
         appendLog('Sunucu bağlantısı ve kimlik doğrulaması başarılı.', 'system');
         loadAvailableModels();
         loadConversations();
+        const activeConv = localStorage.getItem(STORAGE_CONV_KEY) || '';
+        if (activeConv && activeConv !== '__continue__' && jobEls.size === 0) {
+          loadConversationMessages(activeConv);
+        }
+      } else if (msg.type === 'sync') {
+        handleJobSync(msg);
       } else if (msg.type === 'start') {
         currentStreamEl = null;
+        if (msg.jobId) {
+          const streamEl = document.createElement('div');
+          streamEl.className = 'log-line log';
+          els.terminal.appendChild(streamEl);
+          currentStreamEl = streamEl;
+          jobEls.set(msg.jobId, { streamEl, doneShown: false });
+        }
         setRunning(true);
       } else if (msg.type === 'log') {
-        appendLog(msg.data, 'log');
+        if (msg.jobId && jobEls.has(msg.jobId)) {
+          jobEls.get(msg.jobId).streamEl.textContent += msg.data;
+          els.terminal.scrollTop = els.terminal.scrollHeight;
+        } else {
+          appendLog(msg.data, 'log');
+        }
       } else if (msg.type === 'err') {
         appendLog(msg.data, 'err');
       } else if (msg.type === 'done') {
         setRunning(false);
-        appendLog(`[Tamamlandı • Çıkış kodu: ${msg.code}]`, 'done');
+        const entry = msg.jobId ? jobEls.get(msg.jobId) : null;
+        if (!entry || !entry.doneShown) {
+          if (entry) entry.doneShown = true;
+          appendLog(`[Tamamlandı • Çıkış kodu: ${msg.code}]`, 'done');
+        }
+        if (msg.conversationId && (!els.conversationSelect || !els.conversationSelect.value)) {
+          localStorage.setItem(STORAGE_CONV_KEY, msg.conversationId);
+        }
         loadConversations();
       }
     } catch {
@@ -178,6 +204,79 @@ function connectWebSocket() {
   ws.addEventListener('error', () => {
     setStatus('offline', 'Bağlantı hatası');
   });
+}
+
+function handleJobSync(msg) {
+  const existing = jobEls.get(msg.jobId);
+  const logText = (msg.chunks || [])
+    .filter((c) => c.type === 'log')
+    .map((c) => c.data)
+    .join('');
+
+  if (existing) {
+    existing.streamEl.textContent = logText;
+    if (!msg.running && !existing.doneShown) {
+      existing.doneShown = true;
+      appendLog(`[Tamamlandı • Çıkış kodu: ${msg.code ?? 0}]`, 'done');
+    }
+    setRunning(Boolean(msg.running));
+    els.terminal.scrollTop = els.terminal.scrollHeight;
+    return;
+  }
+
+  if (msg.prompt) {
+    appendLog(`> ${msg.prompt}${msg.model ? ` [${msg.model}]` : ''}`, 'user');
+  }
+  const streamEl = document.createElement('div');
+  streamEl.className = 'log-line log';
+  streamEl.textContent = logText;
+  els.terminal.appendChild(streamEl);
+  currentStreamEl = streamEl;
+
+  const errText = (msg.chunks || [])
+    .filter((c) => c.type === 'err')
+    .map((c) => c.data)
+    .join('');
+  if (errText) {
+    appendLog(errText, 'err');
+  }
+
+  const doneShown = !msg.running;
+  jobEls.set(msg.jobId, { streamEl, doneShown });
+  if (doneShown) {
+    appendLog(`[Tamamlandı • Çıkış kodu: ${msg.code ?? 0}]`, 'done');
+  }
+  setRunning(Boolean(msg.running));
+  els.terminal.scrollTop = els.terminal.scrollHeight;
+}
+
+async function loadConversationMessages(convId) {
+  const secret = getSecret();
+  if (!secret || !convId || convId === '__continue__') return;
+  try {
+    const res = await fetch(`${getBaseUrl()}/conversations/${encodeURIComponent(convId)}/messages`, {
+      headers: { Authorization: `Bearer ${secret}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = data.messages || [];
+    if (msgs.length === 0) {
+      appendLog('Bu sohbete ait kayıtlı mesaj bulunamadı (panel üzerinden yeni gönderdikleriniz kaydedilir).', 'system');
+      return;
+    }
+    currentStreamEl = null;
+    msgs.forEach((m) => {
+      if (m.role === 'user') appendLog(`> ${m.text}`, 'user');
+      else if (m.role === 'err') appendLog(m.text, 'err');
+      else {
+        currentStreamEl = null;
+        appendLog(m.text, 'log');
+      }
+    });
+    currentStreamEl = null;
+  } catch {
+    // Sessizce gec
+  }
 }
 
 async function loadAvailableModels() {
@@ -250,7 +349,14 @@ function selectConversation(id, label) {
   }
   if (id) localStorage.setItem(STORAGE_CONV_KEY, id);
   else localStorage.removeItem(STORAGE_CONV_KEY);
+
+  currentStreamEl = null;
+  jobEls.clear();
+  els.terminal.innerHTML = '';
   appendLog(`[Aktif Sohbet: ${label}]`, 'system');
+  if (id && id !== '__continue__') {
+    loadConversationMessages(id);
+  }
 }
 
 async function renderChatsModal() {
@@ -387,8 +493,8 @@ if (els.closeChatsBtn) {
 if (els.conversationSelect) {
   els.conversationSelect.addEventListener('change', () => {
     const val = els.conversationSelect.value;
-    if (val) localStorage.setItem(STORAGE_CONV_KEY, val);
-    else localStorage.removeItem(STORAGE_CONV_KEY);
+    const label = els.conversationSelect.options[els.conversationSelect.selectedIndex]?.textContent || 'Yeni Sohbet';
+    selectConversation(val, label);
   });
 }
 
@@ -717,6 +823,15 @@ if (els.micBtn) {
     recognition.start();
   });
 }
+
+// Ekran kilidi acildiginda veya sekme one geldiginde baglanti kopmussa aninda yeniden baglan
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && getSecret()) {
+    if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+      connectWebSocket();
+    }
+  }
+});
 
 if (getSecret()) {
   connectWebSocket();
